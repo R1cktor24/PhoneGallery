@@ -27,7 +27,7 @@ Invoke-CheckedProgram "$tools/aapt2.exe" @('compile','--dir',"$PSScriptRoot/res"
 Invoke-CheckedProgram "$tools/aapt2.exe" @('link','-o',"$stage/package.apk",'-I',$platform,'--manifest',"$PSScriptRoot/AndroidManifest.xml",'--java',$generated,'-R',"$stage/res.zip",'--auto-add-overlay')
 $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot/src",$generated -Filter '*.java' -Recurse | ForEach-Object { $_.FullName })
 Invoke-CheckedProgram "$Jdk/bin/javac.exe" (@('-encoding','UTF-8','-source','8','-target','8','-Xlint:-options','-bootclasspath',"$platform;$tools/core-lambda-stubs.jar",'-d',$classes) + $sources)
-Invoke-CheckedProgram "$Jdk/bin/jar.exe" @('cf',"$stage/code.jar",'-C',$classes,'.')
+Invoke-CheckedProgram "$Jdk/bin/jar.exe" @("-J-Djava.io.tmpdir=$stage",'cf',"$stage/code.jar",'-C',$classes,'.')
 Invoke-CheckedProgram $java @('-cp',"$tools/lib/d8.jar",'com.android.tools.r8.D8','--release','--min-api','29','--lib',$platform,'--output',$dex,"$stage/code.jar")
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::Open("$stage/package.apk", [System.IO.Compression.ZipArchiveMode]::Update)
