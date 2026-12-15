@@ -19,8 +19,10 @@ namespace PhoneGallery
         const string ObjectFormat = "EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C";
         const string ClientFormat = "204D9F0C-2292-4080-9F42-40664E70F859";
         static Key DisplayName = new Key(ObjectFormat, 4), FileName = new Key(ObjectFormat, 12),
+            Hidden = new Key(ObjectFormat, 9), SystemFile = new Key(ObjectFormat, 10),
             Size = new Key(ObjectFormat, 11), ContentType = new Key(ObjectFormat, 7),
             ClientName = new Key(ClientFormat, 2), Access = new Key(ClientFormat, 9),
+            DefaultResource = new Key("E81E79BE-34F0-41BF-B53F-F1A06AE87842", 0),
             Thumb = new Key("C7C407BA-98FA-46B5-9960-23FEC124CFDE", 0);
         static readonly Guid Folder = new Guid("27E2E392-A111-48E0-AB0C-E17705A05F85"),
             Functional = new Guid("99ED0160-17FF-4C44-9D98-1D7A6F941921"),
@@ -127,6 +129,7 @@ namespace PhoneGallery
                 content.Properties(out properties);
                 keys = Create<IKeys>("de2d022d-2480-43be-97f0-d1fa2cf98f4f");
                 keys.Add(ref FileName); keys.Add(ref DisplayName); keys.Add(ref ContentType); keys.Add(ref Size);
+                keys.Add(ref Hidden); keys.Add(ref SystemFile);
             }
             catch { Dispose(); throw; }
         }
@@ -140,6 +143,8 @@ namespace PhoneGallery
                 data.GetString(ref DisplayName, out name);
             if (string.IsNullOrWhiteSpace(name)) throw new IOException("Об’єкт без назви.");
             entry.Name = name;
+            entry.Hidden = (data.GetBool(ref Hidden, out int hidden) >= 0 && hidden != 0) ||
+                           (data.GetBool(ref SystemFile, out int system) >= 0 && system != 0);
             if (data.GetULong(ref Size, out ulong value) >= 0 && value <= long.MaxValue)
                 entry.Bytes = (long)value;
             else if (data.GetUInt(ref Size, out uint small) >= 0) entry.Bytes = small;
@@ -192,26 +197,48 @@ namespace PhoneGallery
 
         public BitmapSource Preview(string id)
         {
+            using (var stream = OpenResource(id, Thumb, 4 * 1024 * 1024))
+                return FolderSource.Decode(stream);
+        }
+
+        public Comparison ReadReport(ExportFile report, Catalog catalog)
+        {
+            const int limit = 128 * 1024 * 1024;
+            if (!catalog.Reports.Contains(report) || report.Bytes > limit)
+                throw new InvalidDataException("Перевір вибраний список і його розмір.");
+            using (var stream = OpenResource(report.Id, DefaultResource, limit))
+            {
+                if (report.Bytes.HasValue && stream.Length != report.Bytes.Value)
+                    throw new InvalidDataException("Список змінився або передався не повністю. Повтори сканування.");
+                return Comparison.Read(stream, catalog);
+            }
+        }
+
+        private MemoryStream OpenResource(string id, Key key, int limit)
+        {
             content.Transfer(out IResources resources);
             try
             {
                 uint optimal = 0;
-                resources.GetStream(id, ref Thumb, 0, ref optimal, out var stream);
+                resources.GetStream(id, ref key, 0, ref optimal, out var stream);
                 var count = Marshal.AllocCoTaskMem(4);
                 try
                 {
-                    using (var memory = new MemoryStream())
+                    var memory = new MemoryStream();
+                    try
                     {
                         byte[] buffer = new byte[32768];
-                        while (memory.Length < 4 * 1024 * 1024)
+                        while (true)
                         {
                             stream.Read(buffer, buffer.Length, count);
                             int read = Marshal.ReadInt32(count);
-                            if (read == 0) { memory.Position = 0; return FolderSource.Decode(memory); }
+                            if (read == 0) { memory.Position = 0; return memory; }
+                            if (read < 0 || read > buffer.Length || memory.Length + read > limit)
+                                throw new InvalidDataException("Перевищено допустимий розмір ресурсу.");
                             memory.Write(buffer, 0, read);
                         }
-                        return null;
                     }
+                    catch { memory.Dispose(); throw; }
                 }
                 finally { Marshal.FreeCoTaskMem(count); Release(stream); }
             }

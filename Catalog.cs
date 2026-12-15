@@ -33,7 +33,7 @@ namespace PhoneGallery
     internal sealed class Entry
     {
         public string Id, Name;
-        public bool Container;
+        public bool Container, Hidden;
         public MediaKind Hint;
         public long? Bytes;
     }
@@ -52,14 +52,55 @@ namespace PhoneGallery
         internal MediaKind Kind;
         public string Name { get; set; }
         public string Folder { get; set; }
+        public string RelativeFolder { get; set; }
         public long? Bytes { get; set; }
         public string Type => Kind == MediaKind.Image ? "Фото" : "Відео";
         public string Size => Bytes.HasValue ? Catalog.Format(Bytes.Value) : "Невідомо";
     }
 
+    internal sealed class Album
+    {
+        public string Path { get; }
+        public string Leaf { get; }
+        public bool DefaultIncluded { get; }
+        public bool Included { get; set; }
+        public readonly List<MediaItem> Files = new List<MediaItem>();
+        public int Count => Files.Count;
+        public int ImageCount { get; private set; }
+        public int VideoCount => Count - ImageCount;
+
+        public Album(string path, string leaf, bool include)
+        {
+            Path = path;
+            Leaf = leaf;
+            Included = DefaultIncluded = include;
+        }
+
+        public void Add(MediaItem item)
+        {
+            Files.Add(item);
+            if (item.Kind == MediaKind.Image) ImageCount++;
+        }
+    }
+
+    internal sealed class ExportFile
+    {
+        public string Id, Path;
+        public long? Bytes;
+        public override string ToString() => Path;
+        public static bool Recognized(string path, string name) =>
+            (path.Equals("Download/", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("Downloads/", StringComparison.OrdinalIgnoreCase)) &&
+            System.Text.RegularExpressions.Regex.IsMatch(name, @"^PhoneGallery(?: \([0-9]+\))?\.json\z",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
+
     internal sealed class Catalog
     {
-        public readonly List<MediaItem> Items = new List<MediaItem>();
+        public List<MediaItem> Items { get; private set; } = new List<MediaItem>();
+        public readonly List<Album> Albums = new List<Album>();
+        public readonly List<ExportFile> Reports = new List<ExportFile>();
+        public int ExcludedFolders, ExcludedFiles;
         public readonly List<string> Warnings = new List<string>();
         public int Folders, Skipped, UnknownSizes, Examined;
         public long ImageBytes, VideoBytes;
@@ -86,57 +127,104 @@ namespace PhoneGallery
             e is System.Security.SecurityException || e is ArgumentException ||
             e is NotSupportedException;
 
+        public void ApplySelection()
+        {
+            // A fresh collection gives WPF a new view without stale row filters.
+            Items = Albums.Where(a => a.Included).SelectMany(a => a.Files).ToList();
+            ImageCount = VideoCount = UnknownSizes = 0;
+            ImageBytes = VideoBytes = 0;
+            foreach (var item in Items)
+            {
+                if (!item.Bytes.HasValue) UnknownSizes++;
+                if (item.Kind == MediaKind.Image) { ImageCount++; ImageBytes += item.Bytes ?? 0; }
+                else { VideoCount++; VideoBytes += item.Bytes ?? 0; }
+            }
+        }
+
         public void Scan(ISource source, CancellationToken token, Action<int,int> progress)
         {
-            var pending = new Stack<(string id, string path)>();
+            // A WPD device has a storage node above DCIM. MediaStore paths omit that node.
+            bool local = source is FolderSource;
+            var pending = new Stack<(string id, string path, string relative, string leaf)>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
-            pending.Push((source.Root, ""));
+            string start = local ? new DirectoryInfo(source.Root).Name : "";
+            pending.Push((source.Root, "", "", start));
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int consecutiveFailures = 0;
+            int consecutiveFailures = 0, selected = 0;
             try
             {
                 while (pending.Count != 0)
                 {
                     token.ThrowIfCancellationRequested();
                     var folder = pending.Pop();
-                    if (!visited.Add(folder.id)) { Warn("Повторна папка · " + folder.path); continue; }
+                    string label = folder.path.Length == 0 ? "/" : folder.path;
+                    if (!visited.Add(folder.id)) { Warn("Повторна папка · " + label); continue; }
+                    bool root = folder.id == source.Root;
+                    if (local && root && GalleryRules.SkipFolder("", start)) { ExcludedFolders++; continue; }
+                    bool include = (local && root) || GalleryRules.IncludeByDefault(folder.leaf);
+                    var album = new Album(label, folder.leaf, include);
+                    var children = new List<Entry>();
+                    var exports = new List<ExportFile>();
+                    bool ignore = false;
                     try
                     {
-                        foreach (var e in source.Children(folder.id, Warn, token))
+                        // Commit only after enumeration. A late .nomedia hides both files and subfolders.
+                        foreach (var e in source.Children(folder.id, msg => Warn(label + " · " + msg), token))
                         {
                             token.ThrowIfCancellationRequested();
                             Examined++;
+                            if (e.Name.Equals(".nomedia", StringComparison.OrdinalIgnoreCase))
+                            {
+                                ignore = true;
+                                break;
+                            }
                             if (e.Container)
-                                pending.Push((e.Id, folder.path + e.Name + "/"));
+                            {
+                                bool volume = !local && root;
+                                if (!volume && (e.Hidden || GalleryRules.SkipFolder(folder.leaf, e.Name)))
+                                    ExcludedFolders++;
+                                else children.Add(e);
+                            }
+                            else if (e.Hidden || GalleryRules.SkipFile(e.Name)) ExcludedFiles++;
                             else
                             {
+                                if (ExportFile.Recognized(folder.relative, e.Name))
+                                {
+                                    exports.Add(new ExportFile { Id = e.Id, Path = label + e.Name, Bytes = e.Bytes });
+                                    continue;
+                                }
                                 var kind = Formats.Identify(e.Name, e.Hint);
                                 if (kind != MediaKind.Other)
-                                {
-                                    Items.Add(new MediaItem { Id = e.Id, Name = e.Name, Kind = kind,
-                                        Folder = folder.path.Length == 0 ? "/" : folder.path, Bytes = e.Bytes });
-                                    if (!e.Bytes.HasValue) UnknownSizes++;
-                                    if (kind == MediaKind.Image) { ImageCount++; ImageBytes += e.Bytes ?? 0; }
-                                    else { VideoCount++; VideoBytes += e.Bytes ?? 0; }
-                                }
+                                    album.Add(new MediaItem { Id = e.Id, Name = e.Name, Kind = kind,
+                                        Folder = label, RelativeFolder = folder.relative, Bytes = e.Bytes });
                             }
                             if (clock.ElapsedMilliseconds >= 180)
                             {
-                                progress(Examined, Items.Count);
+                                progress(Examined, selected + (include ? album.Count : 0));
                                 clock.Restart();
                             }
                         }
                         Folders++;
                         consecutiveFailures = 0;
+                        if (ignore) { ExcludedFolders++; continue; }
+                        Reports.AddRange(exports);
+                        if (album.Count > 0) Albums.Add(album);
+                        if (include) selected += album.Count;
+                        foreach (var child in children)
+                        {
+                            string relative = !local && root ? "" : folder.relative + child.Name + "/";
+                            pending.Push((child.Id, folder.path + child.Name + "/", relative, child.Name));
+                        }
                     }
                     catch (Exception ex) when (Recoverable(ex))
                     {
-                        Warn(folder.path + " · " + ex.Message);
+                        Warn(label + " · " + ex.Message);
                         if (++consecutiveFailures >= 8) { Stopped = true; break; }
                     }
                 }
             }
             catch (OperationCanceledException) { Stopped = true; }
+            finally { ApplySelection(); }
         }
     }
 
@@ -158,6 +246,7 @@ namespace PhoneGallery
                         continue;
                     }
                     entry = new Entry { Id = info.FullName, Name = info.Name,
+                        Hidden = (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0,
                         Container = info is DirectoryInfo, Bytes = (info as FileInfo)?.Length };
                 }
                 catch (Exception ex) when (Catalog.Recoverable(ex)) { warn(ex.Message); continue; }

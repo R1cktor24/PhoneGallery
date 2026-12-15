@@ -87,7 +87,8 @@ namespace PhoneGallery.Wpd
         void UnusedSetFloat(); void UnusedGetFloat();
         void UnusedSetError(); void UnusedGetError();
         void UnusedSetKey(); void UnusedGetKey();
-        void UnusedSetBool(); void UnusedGetBool();
+        void SetBool(ref Key key, int value);
+        [PreserveSig] int GetBool(ref Key key, out int value);
         void UnusedSetObject(); void UnusedGetObject();
         void SetGuid(ref Key key, ref Guid value);
         [PreserveSig] int GetGuid(ref Key key, out Guid value);

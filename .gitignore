@@ -21,3 +21,12 @@ exercise.png
 *.dng
 private/
 samples/
+*.p12
+*.jks
+*.keystore
+*.apk
+*.idsig
+PhoneGallery*.json
+*.dpapi
+*.pfx
+Android/build/

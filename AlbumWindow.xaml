@@ -1,0 +1,48 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Class="PhoneGallery.AlbumWindow" Title="Phone Gallery  ·  Папки галереї" Width="920" Height="662" MinWidth="780" MinHeight="554"
+    WindowStartupLocation="CenterOwner" Background="#F4F6FA" Foreground="#172742" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources><ResourceDictionary Source="GalleryStyle.xaml"/></Window.Resources>
+  <Grid Margin="24,18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel>
+      <TextBlock Text="Папки галереї" FontWeight="SemiBold" FontSize="23"/>
+      <TextBlock Text="Вибір стосується лише файлів у самій папці. Вкладені папки можна вибирати окремо." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+    </StackPanel>
+    <DockPanel Grid.Row="1" Margin="0,15,0,10">
+      <Button DockPanel.Dock="Right" Content="Типовий вибір" Click="Reset" Padding="12,5" Margin="8,0,0,0"/>
+      <TextBlock Text="Пошук за шляхом" Margin="0,0,10,0" VerticalAlignment="Center"/>
+      <TextBox x:Name="Find" Style="{StaticResource Field}" TextChanged="SearchFolders" AutomationProperties.Name="Пошук за шляхом"/>
+    </DockPanel>
+    <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="1">
+      <DataGrid x:Name="List" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False"
+       IsReadOnly="True" SelectionMode="Single" BorderThickness="0" Background="White" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7"
+       RowHeight="56" CanUserResizeRows="False" EnableRowVirtualization="True">
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Width="56">
+            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+              <CheckBox IsChecked="{Binding Active, Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Album.Path}" Click="Choose"/>
+            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Папка" Width="*" SortMemberPath="Album.Path">
+            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+              <StackPanel Margin="12,0" VerticalAlignment="Center">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Album.Leaf}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock FontSize="12" Text="{Binding Album.Path}" ToolTip="{Binding Album.Path}" Foreground="#47617E" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Фото" Binding="{Binding Album.ImageCount}" Width="92" ElementStyle="{StaticResource Cell}"/>
+          <DataGridTextColumn Header="Відео" Binding="{Binding Album.VideoCount}" Width="92" ElementStyle="{StaticResource Cell}"/>
+          <DataGridTextColumn Header="Усього" Binding="{Binding Album.Count}" Width="96" ElementStyle="{StaticResource Cell}"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <DockPanel Grid.Row="3" Margin="0,16,0,0">
+      <Button DockPanel.Dock="Right" Content="Застосувати" IsDefault="True" Style="{StaticResource Primary}" Click="Apply"/>
+      <Button DockPanel.Dock="Right" Content="Скасувати" IsCancel="True" Margin="0,0,10,0"/>
+      <TextBlock x:Name="Summary" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+    </DockPanel>
+  </Grid>
+</Window>

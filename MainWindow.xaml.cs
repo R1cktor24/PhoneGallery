@@ -21,6 +21,8 @@ namespace PhoneGallery
         int selection;
         bool searching, pending, closed;
         string sourceName = "";
+        // Editable reference for a first comparison, never used to filter scan results.
+        string expectedTotal = "10251", expectedVideos = "1962";
 
         public MainWindow()
         {
@@ -132,6 +134,8 @@ namespace PhoneGallery
             var token=cancellation.Token;
             var data=new Catalog();
             report=null;
+            AlbumButton.IsEnabled=CompareButton.IsEnabled=false;
+            AlbumButton.Content="Папки";
             selection++;
             Files.ItemsSource=null;
             ReleaseSource();
@@ -172,6 +176,9 @@ namespace PhoneGallery
         internal void Display(Catalog data)
         {
             report=data;
+            AlbumButton.IsEnabled=data.Albums.Count>0;
+            AlbumButton.Content=$"Папки · {data.Albums.Count(a=>a.Included)} з {data.Albums.Count}";
+            CompareButton.IsEnabled=true;
             Photos.Text=data.ImageCount.ToString("N0"); Videos.Text=data.VideoCount.ToString("N0");
             Total.Text=data.Items.Count.ToString("N0");
             PhotoSize.Text=Catalog.Format(data.ImageBytes); VideoSize.Text=Catalog.Format(data.VideoBytes);
@@ -184,12 +191,37 @@ namespace PhoneGallery
             }
             bool partial=data.Stopped || data.Skipped>0;
             string state=data.Stopped ? "Зупинено" : partial ? "Неповний результат" : "Сканування завершено";
-            Status.Text=$"{state}   ·   Переглянуто об’єктів — {data.Examined:N0}   ·   Попереджень — {data.Skipped}   ·   Невідомий розмір — {data.UnknownSizes}";
+            Status.Text=$"{state}   ·   Пропущено службових папок — {data.ExcludedFolders:N0}   ·   Попереджень — {data.Skipped}   ·   Невідомий розмір — {data.UnknownSizes}";
+            if (data.Reports.Count>0 && current is PhoneSource)
+                Status.Text += "   ·   Є список Android";
             Status.ToolTip=Status.Text;
             Issues.Visibility=data.Skipped>0 ? Visibility.Visible : Visibility.Collapsed;
             Files.ItemsSource=data.Items;
             Files.SelectedIndex=-1;
             ApplyFilter();
+        }
+
+        void AlbumsClick(object sender, RoutedEventArgs e)
+        {
+            if (report==null) return;
+            var dialog=new AlbumWindow(report) { Owner=this };
+            if (dialog.ShowDialog()==true)
+            {
+                Search.Clear(); Filter.SelectedIndex=0;
+                Display(report);
+            }
+        }
+
+        void CompareClick(object sender, RoutedEventArgs e)
+        {
+            if (report==null) return;
+            var dialog = new CompareWindow(report, current as PhoneSource, io, expectedTotal, expectedVideos) { Owner=this };
+            dialog.ShowDialog();
+            if (dialog.ValidTargets)
+            {
+                expectedTotal=dialog.TargetTotal.Text;
+                expectedVideos=dialog.TargetVideos.Text;
+            }
         }
 
         void FilterChanged(object sender, RoutedEventArgs e) { if (Files!=null) ApplyFilter(); }
@@ -211,7 +243,9 @@ namespace PhoneGallery
             Heading.ToolTip=sourceName;
             Empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
             EmptyTitle.Text=report.Items.Count>0?"Збігів немає":report.Stopped||report.Skipped>0?"Сканування неповне":"Медіафайлів не знайдено";
-            EmptyHelp.Text=report.Items.Count>0?"Зміни запит або фільтр.":"Перевір вибране джерело та дозвіл на передавання файлів.";
+            EmptyHelp.Text=report.Items.Count>0?"Зміни запит або фільтр.":
+                report.Albums.Count>0 ? "Натисни «Папки», щоб вибрати інші папки з медіа." :
+                "Перевір вибране джерело та дозвіл на передавання файлів.";
         }
 
         async void MediaSelected(object sender, SelectionChangedEventArgs e)

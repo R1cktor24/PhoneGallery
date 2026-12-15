@@ -1,50 +1,7 @@
 <Window x:Class="PhoneGallery.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Phone Gallery  ·  Локальні медіа" Width="1120" Height="750" MinWidth="860" MinHeight="590" WindowStartupLocation="CenterScreen"
     Background="#F4F6FA" Foreground="#172742" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
-  <Window.Resources>
-    <Style TargetType="Button">
-      <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#2C405B"/>
-      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="BorderBrush" Value="#D6DFEA"/><Setter Property="Padding" Value="15,8"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Box" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
-          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#3979C7"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".72"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".48"/></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="Panel" TargetType="Border">
-      <Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#E1E7EF"/>
-    </Style>
-    <Style x:Key="Muted" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#536880"/><Setter Property="FontSize" Value="13"/>
-      <Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
-    <Style x:Key="Number" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Margin" Value="0,3,0,0"/>
-    </Style>
-    <Style TargetType="DataGridColumnHeader">
-      <Setter Property="Background" Value="#F3F6FB"/><Setter Property="Foreground" Value="#425774"/>
-      <Setter Property="Padding" Value="12,9"/><Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontSize" Value="13"/><Setter Property="BorderThickness" Value="0"/>
-    </Style>
-    <Style TargetType="DataGridCell">
-      <Setter Property="BorderThickness" Value="0"/>
-      <Style.Triggers><Trigger Property="IsSelected" Value="True">
-        <Setter Property="Background" Value="#DDEBFF"/><Setter Property="Foreground" Value="#143C76"/>
-      </Trigger></Style.Triggers>
-    </Style>
-    <Style x:Key="Cell" TargetType="TextBlock">
-      <Setter Property="Margin" Value="12,0"/><Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-    </Style>
-  </Window.Resources>
+  <Window.Resources><ResourceDictionary Source="GalleryStyle.xaml"/></Window.Resources>
   <Grid Margin="24,18">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -55,10 +12,10 @@
         <Path Stroke="White" StrokeThickness="1.7" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
           Data="M 0,1 L 20,1 20,19 0,19 Z M 0,15 L 7,8 12,13 15,10 20,15 M 14,6 A 1.4,1.4 0 1 0 17,6 A 1.4,1.4 0 1 0 14,6"/>
       </Border>
-      <TextBlock DockPanel.Dock="Right" Text="Лише читання    ·    v0.1" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+      <TextBlock DockPanel.Dock="Right" Text="Лише читання    ·    v0.2" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
       <StackPanel>
         <TextBlock Text="Phone Gallery" FontSize="23" FontWeight="SemiBold"/>
-        <TextBlock Text="Локальні фото й відео" Style="{StaticResource Muted}"/>
+        <TextBlock Text="Локальна галерея Android" Style="{StaticResource Muted}"/>
       </StackPanel>
     </DockPanel>
     <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="14">
@@ -91,13 +48,15 @@
       </Border>
     </UniformGrid>
     <DockPanel Grid.Row="3" Margin="0,0,0,10">
-      <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="128" Padding="9,5" VerticalContentAlignment="Center" SelectedIndex="0" SelectionChanged="FilterChanged" AutomationProperties.Name="Тип медіа">
+      <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="112" Padding="9,5" VerticalContentAlignment="Center" SelectedIndex="0" SelectionChanged="FilterChanged" AutomationProperties.Name="Тип медіа">
         <ComboBoxItem Content="Усі файли"/><ComboBoxItem Content="Фото"/><ComboBoxItem Content="Відео"/>
       </ComboBox>
-      <Grid DockPanel.Dock="Right" Width="228" Margin="10,0">
+      <Grid DockPanel.Dock="Right" Width="210" Margin="8,0">
         <TextBox x:Name="Search" Padding="9,6" BorderBrush="#CFD9E7" TextChanged="FilterChanged" AutomationProperties.Name="Пошук за назвою чи папкою"/>
-        <TextBlock x:Name="Placeholder" Text="Пошук за назвою чи папкою" Margin="10,0" Foreground="#61728A" IsHitTestVisible="False" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Placeholder" Text="Назва чи папка" Margin="10,0" Foreground="#61728A" IsHitTestVisible="False" VerticalAlignment="Center"/>
       </Grid>
+      <Button x:Name="CompareButton" DockPanel.Dock="Right" Click="CompareClick" IsEnabled="False" Content="Звірити" Padding="13,5" ToolTip="Перевірити кількість або зіставити зі списком Android"/>
+      <Button x:Name="AlbumButton" DockPanel.Dock="Right" Click="AlbumsClick" IsEnabled="False" Content="Папки" Padding="13,5" Margin="6,0,8,0" ToolTip="Вибрати папки та переглянути кількість файлів у кожній"/>
       <TextBlock x:Name="Heading" Text="Медіафайли" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <Border Style="{StaticResource Panel}" Grid.Row="4" Padding="1">

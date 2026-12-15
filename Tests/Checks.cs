@@ -27,7 +27,7 @@ class Checks
             if (id == "root")
             {
                 foreach (string storage in new[]{"internal","sd","private","root"})
-                    yield return new Entry { Name = storage, Id = storage, Container = true };
+                    yield return new Entry { Name = "Camera", Id = storage, Container = true };
                 yield break;
             }
             yield return new Entry { Id = id+"1", Name = "A.JPG", Bytes = 100 };
@@ -52,7 +52,7 @@ class Checks
         using (var stream = File.Create(path)) stream.SetLength(size);
     }
 
-    static void Render(MainWindow window, string output)
+    static void Render(System.Windows.Window window, string output)
     {
         var grid=(System.Windows.Controls.Grid)window.Content;
         var size=new System.Windows.Size(1010,650);
@@ -72,6 +72,50 @@ class Checks
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(image));
         using(var file=File.Create(output)) png.Save(file);
+    }
+
+    // Optional integration fixture generated on a dedicated Android emulator.
+    static void VerifyEmulatorExport()
+    {
+        var data = Scan(new FolderSource(Path.GetFullPath("qa-storage")));
+        Check(data.Items.Count==4 && data.Albums.Count==5 && data.Reports.Count>=1,
+            "Emulator folder inventory and export detection");
+        var compare = new CompareWindow(data, null, new SemaphoreSlim(1), "4", "1");
+        foreach (var file in data.Reports)
+        {
+            var match = Comparison.Read(file.Id, data);
+            Check(match.FullAccess && match.Matched==4 && match.Differences.Count==0, "Android JSON matches Windows scan");
+            compare.Present(match, file.Path);
+        }
+        Render(compare,"match.png");
+        compare.Close();
+        var restricted = Directory.GetFiles("qa-partial/Download", "*.json")
+            .Select(f=>Comparison.Read(f,data)).Single(c=>!c.FullAccess);
+        Check(restricted.Matched==3 && restricted.Extra==1 && restricted.VideoCount==0,
+            "Phone denies video access, limited inventory reaches desktop");
+        var limited = new CompareWindow(data, null, new SemaphoreSlim(1), "4","1");
+        limited.Present(restricted,"limited");
+        Check(limited.Result.Text.Contains("неповна") && limited.Flags.Text.Contains("Android"),
+            "Restricted Android export cannot produce full success on Windows");
+        limited.Close();
+        var picker = new AlbumWindow(data);
+        Render(picker,"folders.png");
+        picker.Close();
+        data.Albums.Single(a=>a.Path=="Pictures/Telegram/").Included = false;
+        data.Albums.Single(a=>a.Path=="Pictures/Other/").Included = true;
+        data.ApplySelection();
+        var changed = Comparison.Read(data.Reports[0].Id, data);
+        Check(changed.Matched==3 && changed.Missing==1 && changed.Extra==1,"Detect wrong files despite equal counts");
+        var diff = new CompareWindow(data, null, new SemaphoreSlim(1), "4", "1");
+        diff.Present(changed, data.Reports[0].Path);
+        Render(diff,"differences.png");
+        diff.Close();
+        data.Skipped++;
+        var incomplete = new CompareWindow(data, null, new SemaphoreSlim(1), "4","1");
+        incomplete.Present(changed,"sample");
+        Check(incomplete.Result.Text.Contains("неповна") && incomplete.Delta.Text.Contains("неповне"),
+            "Partial scan takes precedence over equal totals");
+        incomplete.Close();
     }
 
     [STAThread]
@@ -95,7 +139,7 @@ class Checks
                 Check(Scan(new FolderSource(Path.Combine(root,"DCIM"))).ImageBytes==9000000, "DCIM only");
                 if (args.Contains("--ui"))
                 {
-                    var app=new App();
+                    var app=new App { ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown };
                     var window=new MainWindow();
                     var dispatcher=System.Windows.Threading.Dispatcher.CurrentDispatcher;
                     var frame=new System.Windows.Threading.DispatcherFrame();
@@ -117,6 +161,24 @@ class Checks
                     window.Display(Scan(new Sample()));
                     Check(window.Issues.Visibility==System.Windows.Visibility.Visible && window.TotalSize.Text.StartsWith("≥"),"Warnings in UI");
                     window.Close();
+                    var picker = new AlbumWindow(report);
+                    picker.Find.Text = "DCIM";
+                    Check(picker.List.Items.Count == 1, "Folder dialog filters by full path");
+                    var row = (AlbumChoice)picker.List.Items[0];
+                    row.Active = false;
+                    picker.SaveChoices();
+                    Check(report.Items.Count == 2 && report.ImageCount == 1 && report.ImageBytes == 2000000,
+                        "Folder dialog commits the new totals");
+                    picker.Close();
+                    var compare = new CompareWindow(report, null, new SemaphoreSlim(1), "10 251", "1962");
+                    Check(compare.ValidTargets && new string(compare.DerivedPhotos.Text.Where(char.IsDigit).ToArray())=="8289",
+                        "Video count is a subset of the reference total");
+                    compare.TargetTotal.Text = "1";
+                    Check(!compare.ValidTargets, "Refuse a video count larger than the total");
+                    compare.TargetVideos.Text = "1"; compare.TargetTotal.Text = "2";
+                    Check(compare.Delta.Text.Contains("збігається"),"Live count check");
+                    compare.Close();
+                    if (args.Contains("--qa")) VerifyEmulatorExport();
                 }
                 Check(File.Exists(Path.Combine(root,"Download/document.pdf")) && Directory.GetFiles(root,"*",SearchOption.AllDirectories).Length==5,"Input files retained");
             }
@@ -126,6 +188,8 @@ class Checks
             Check(sample.Skipped==2 && sample.UnknownSizes==2,"Denied folder, loop and unavailable sizes");
             Check(Scan(new Sample(), true).Stopped, "Cancellation");
             Check(Formats.Identify("x.JPG.tmp", MediaKind.Other)==MediaKind.Other && Formats.Identify("x.DnG", MediaKind.Other)==MediaKind.Image, "Recognized final extension only");
+            GalleryChecks.Run(Check);
+            ComparisonChecks.Run(Check);
             var values = PhoneSource.Options();
             try
             {
@@ -137,6 +201,9 @@ class Checks
                 values.SetString(ref name,"V"); values.SetULong(ref size,7000000000); values.SetGuid(ref type,ref video);
                 var v=PhoneSource.Parse("sample",values);
                 Check(v.Name=="V" && v.Hint==MediaKind.Video && v.Bytes==7000000000, "Native WPD property bag round trip");
+                var hidden = new Key(fmt,9);
+                values.SetBool(ref hidden, 1);
+                Check(!v.Hidden && PhoneSource.Parse("hidden",values).Hidden, "Native WPD hidden attribute");
             }
             finally { Marshal.ReleaseComObject(values); }
             Console.WriteLine($"{passed} checks passed");
