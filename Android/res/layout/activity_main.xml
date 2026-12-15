@@ -1,0 +1,26 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen" android:orientation="vertical" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="#FAFBFF">
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp">
+        <ImageView android:src="@drawable/icon" android:layout_width="34dp" android:layout_height="34dp"
+            android:importantForAccessibility="no"/>
+        <TextView style="@style/Heading" android:layout_marginStart="10dp" android:layout_weight="1"
+            android:layout_width="0dp" android:text="Phone Gallery"/>
+        <Button android:id="@+id/refresh" style="@style/TextAction" android:text="Оновити"/>
+    </LinearLayout>
+    <ListView android:id="@+id/albums" android:layout_weight="1" android:layout_width="match_parent"
+        android:layout_height="0dp" android:divider="#DFE6EF" android:dividerHeight="1dp"
+        android:headerDividersEnabled="false" android:scrollbarStyle="outsideOverlay"
+        android:clipToPadding="false" android:paddingBottom="10dp"/>
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingVertical="5dp"
+        android:background="#FFFFFF">
+        <TextView style="@style/Text" android:id="@+id/message" android:layout_gravity="center_horizontal"
+            android:gravity="center" android:textSize="13sp" android:accessibilityLiveRegion="polite"/>
+        <Button android:id="@+id/action" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="58dp" android:textAllCaps="false" android:backgroundTint="#205BC1"
+            android:textSize="16sp" android:textColor="#FFFFFF"/>
+    </LinearLayout>
+</LinearLayout>

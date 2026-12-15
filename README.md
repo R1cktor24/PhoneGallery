@@ -1,14 +1,18 @@
-# Phone Gallery
+# Phone Gallery 0.2
 
-Read-only Windows media inventory for Android devices over USB. Scan one portable device or a folder on your computer. The UI is Ukrainian. This release has no backup, upload, deletion or cloud integration.
+An offline Windows media scanner and an Android companion for comparing local photos and videos. Both interfaces are in Ukrainian. The applications leave the original media untouched. Neither app transfers media to the cloud or creates a backup.
 
 ## Run
 
-Use Windows 10 or 11 with .NET Framework 4.8 or later. Unlock Android, connect a data cable and select **File transfer**. Choose the correct device in the list and click **Сканувати**. Click **Оновити** to refresh. **Обрати папку** scans a local directory. Search by file or folder name, choose a type, or click a column heading to sort. The top totals always refer to the full scan. A selected item can show a thumbnail if available.
+1. Install the local APK on Android 10 or later. Open Phone Gallery and allow access to photos and videos. Limited access is supported and flagged as incomplete.
+2. Review individual folders, then tap **Зберегти список для ПК** and save **PhoneGallery.json** in the device's **Download** directory. Keep it private. The JSON contains filenames, relative folders, types and sizes.
+3. On Windows 10 or 11 with .NET Framework 4.8 or later, start Phone Gallery. Unlock the phone, connect a USB data cable, choose **File transfer**, select the correct device and click **Сканувати**. Use **Оновити** to refresh the device list.
+4. Use **Папки** to compare paths and adjust the current scan. Folder selection changes the totals. Name and type filters change the visible rows only. A preview is shown when a thumbnail is available.
+5. Open **Звірити**. Editable total and video counts provide a quick comparison and never limit the number of files scanned. For a detailed check choose the intended report and **Зчитати з USB**. The report must exist when scanning. If the driver hides it, copy the JSON to Windows and use **Відкрити JSON з ПК**.
 
-## Build and verify
+## Windows build and checks
 
-Install the .NET SDK (tested with 9.0.305), .NET Framework 4.8 targeting pack and Windows desktop build tools. No third-party packages are required. Run these commands in PowerShell from this directory.
+Use a .NET SDK (tested with 9.0.305), .NET Framework 4.8 targeting pack and Windows desktop build tools. No third-party packages are required. Run from this directory in PowerShell.
 
 ```powershell
 dotnet build Tests/Checks.csproj -c Release -p:UseSharedCompilation=false
@@ -16,22 +20,24 @@ dotnet build Tests/Checks.csproj -c Release -p:UseSharedCompilation=false
 .\bin\Release\net48\PhoneGallery.exe
 ```
 
-The checks create a temporary folder with synthetic files. The optional UI checks write a rendering to exercise.png in the current directory. Run from a scratch directory if you already have a file with that name. The regular checks do not read phone data. Use the GUI for a real device test.
+The checks create a temporary folder with synthetic data. UI checks write exercise.png to the working directory. Use a scratch directory if you have a file of that name. Automated checks never request a physical phone. The optional --qa flag is for the local emulator testing workspace only. It expects two complete reports with three images and one video under qa-storage, plus a restricted report under qa-partial/Download. Personal test data and signing keys are excluded from the repository.
 
-## Architecture
+## Android build
 
-- MainWindow.xaml and its code-behind handle discovery, scan cancellation, search, numeric sorting, totals and on-demand thumbnail display.
-- Catalog.cs defines ISource and the folder source, classifies media and walks storage trees. Sizes are decimal (1 MB = 1,000,000 bytes). Items with missing sizes remain in the list. Only the known sizes contribute to the lower bound.
-- PhoneSource.cs reads Windows Portable Devices (WPD) object IDs in batches and requests four properties for each object. It asks for GENERIC_READ. Device thumbnail streams are optional and limited to 4 MiB per request. No original media stream is requested over WPD.
-- WpdInterop.cs contains a partial COM ABI for the Windows SDK interfaces. Keep the original method order, including unused slots.
-- Tests/Checks.cs covers folder totals, storage roots, cancellation, inaccessible folders, type hints, native property bags and UI behavior.
+Use Windows PowerShell or PowerShell 7 on Windows. Set ANDROID_HOME to an Android SDK with platform 36 and build-tools 36.1.0, and JAVA_HOME to JDK 21. Run the following in a fresh build directory outside the repository. Choose a stable, private key folder.
 
-## Limits
+```powershell
+.\Android\Build.ps1 -BuildDirectory ..\apk-build -KeyDirectory ..\private-signing
+```
 
-The catalog reflects what the Windows driver exposes. A device can omit hidden, private, managed or locked content. Drivers can present an empty tree, omit sizes or fail to return thumbnails. No independent Android inventory is available. Remote calls can delay cancellation. File type detection relies on WPD metadata and name extensions. It does not validate file contents. Images include screenshots, GIFs and other recognized graphics. Same-name and byte-identical files in different locations remain separate. The folder scanner skips reparse points. Results stay in memory until the next scan or exit.
+The script compiles native Java and Android resources, aligns the APK, signs it with a local key, and verifies its signature. On first build it creates a PKCS12 key and a Windows user-protected password file. Keep both together and private. Use the same key for future updates and increment the version code. A new key produces a different app signature.
 
-## Hardware acceptance test
+## Architecture and limitations
 
-Use non-sensitive sample data. Compare a camera image, a screenshot and a video in different folders against the scan. Verify a file over 4 GB if available. Try a locked phone, a mid-scan disconnect and reconnect, and a second device with an SD card. Record counts and error states only. Hardware compatibility is unverified until these checks run.
+- Android queries local MediaStore image and video collections. The app excludes pending and trashed rows where supported. It has no Internet permission. Documents are written only after the user chooses a destination.
+- The Windows WPD client requests read-only access. Catalog.cs enumerates objects, tracks selected albums by full paths and batches commits by directory to honor a late .nomedia marker. Media type comes from WPD with an extension fallback. Selecting a local folder also includes the files directly inside it.
+- Both platforms match direct parent names by default, including DCIM and Camera. Duplicate leaf names remain separate. Known hidden, cache, temporary and trash directories are ignored. Android/media remains eligible. Edit the selection when a device uses different folder names. These local rules approximate the selected albums and do not read Google Photos settings.
+- For a USB check the app recognizes PhoneGallery.json and numbered copies in Download or Downloads. The selected JSON is read in memory. Comparison.cs accepts version 1 UTF-8 reports up to 128 MiB and 500,000 entries. Sort and merge passes pair relative paths, types and byte counts with multiplicity. Storage labels are omitted from the key, so identical paths on multiple volumes may be indistinguishable. A missing size stays unverified. No media content hashes are calculated.
+- Folder choices may reset on a new scan or restart. The two scans are snapshots at different times. Refresh both after edits. Driver restrictions, private data, hidden metadata, cloud-only items and changed permissions can cause discrepancies. A list match covers only the selected local inventories.
 
-[Windows Portable Devices](https://learn.microsoft.com/en-us/windows/win32/wpd_sdk/enumerating-content) · [Android USB transfer](https://support.google.com/android/answer/9064445?hl=en)
+[Windows Portable Devices](https://learn.microsoft.com/en-us/windows/win32/wpd_sdk/enumerating-content) · [Android shared media](https://developer.android.com/training/data-storage/shared/media) · [Partial access](https://developer.android.com/about/versions/14/changes/partial-photo-video-access)
