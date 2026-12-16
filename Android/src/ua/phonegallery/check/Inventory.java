@@ -82,6 +82,7 @@ final class Inventory {
     final List<Album> albums = new ArrayList<>();
     final int access;
     int photos, videos, unavailable, failures;
+    int rows, hidden, service, unsupported, dcim, directCamera;
 
     private Inventory(int access) { this.access = access; }
 
@@ -118,6 +119,7 @@ final class Inventory {
             int sizeColumn = cursor.getColumnIndexOrThrow(MediaColumns.SIZE);
             while (cursor.moveToNext()) {
                 cancel.throwIfCanceled();
+                rows++;
                 String volume = cursor.getString(volumeColumn);
                 String path = cursor.getString(pathColumn);
                 String name = cursor.getString(nameColumn);
@@ -127,7 +129,17 @@ final class Inventory {
                 }
                 while (path.startsWith("/")) path = path.substring(1);
                 if (!path.isEmpty() && !path.endsWith("/")) path += "/";
-                if (GalleryRules.skip(path, name)) continue;
+                GalleryRules.Skip skip = GalleryRules.exclusion(path, name);
+                if (skip != null) {
+                    switch (skip) {
+                        case HIDDEN: hidden++; break;
+                        case SERVICE: service++; break;
+                        case EXTENSION: unsupported++; break;
+                    }
+                    continue;
+                }
+                if (GalleryRules.inDcim(path)) dcim++;
+                if ("DCIM/Camera/".equalsIgnoreCase(path)) directCamera++;
                 if (video) videos++; else photos++;
                 String key = volume + "/" + path;
                 Album album = paths.get(key);

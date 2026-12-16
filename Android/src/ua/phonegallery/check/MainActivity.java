@@ -1,6 +1,7 @@
 package ua.phonegallery.check;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -37,8 +38,8 @@ public final class MainActivity extends Activity {
     private static final NumberFormat COUNT = NumberFormat.getIntegerInstance(new Locale("uk", "UA"));
     private final Rows rows = new Rows();
     private Session session;
-    private Button action, refresh, reset;
-    private TextView photos, videos, total, available, status, message, folderCount;
+    private Button action, refresh, reset, all, details;
+    private TextView photos, videos, total, available, camera, status, message, folderCount;
     private View progress, permissions, folderBar;
     private boolean restored;
 
@@ -150,6 +151,9 @@ public final class MainActivity extends Activity {
         total = header.findViewById(R.id.total);
         folderCount = header.findViewById(R.id.folderCount);
         available = header.findViewById(R.id.available);
+        camera = header.findViewById(R.id.camera);
+        details = header.findViewById(R.id.details);
+        all = header.findViewById(R.id.all);
         status = header.findViewById(R.id.status);
         progress = header.findViewById(R.id.progress);
         permissions = header.findViewById(R.id.permissions);
@@ -163,6 +167,16 @@ public final class MainActivity extends Activity {
         header.findViewById(R.id.settings).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName()))));
+        details.setOnClickListener(v -> showCounts());
+        all.setOnClickListener(v -> {
+            if (session.busy() || session.result == null) return;
+            for (Inventory.Album a : session.result.albums) {
+                a.chosen = true;
+                session.choices.put(a.key, true);
+            }
+            session.note = null;
+            render();
+        });
         reset.setOnClickListener(v -> {
             if (session.busy() || session.result == null) return;
             session.choices.clear();
@@ -246,6 +260,29 @@ public final class MainActivity extends Activity {
     private static String n(int count) { return COUNT.format(count); }
     private static String split(int p, int v) { return n(p) + " фото   ·   " + n(v) + " відео"; }
 
+    private void showCounts() {
+        Inventory r = session.result;
+        if (r == null || session.busy()) return;
+        int selected = 0;
+        for (Inventory.Album a : r.albums) if (a.chosen) selected += a.items.size();
+        String text = (r.complete() ? "" : "Доступ або сканування неповні.\n\n")
+                + "Записи Android · " + n(r.rows)
+                + "\nПриховані · " + n(r.hidden)
+                + "\nСлужбові папки й кеш · " + n(r.service)
+                + "\nВідсіяно за розширенням · " + n(r.unsupported)
+                + "\nБез шляху чи назви · " + n(r.unavailable)
+                + "\nПісля фільтрів · " + n(r.photos + r.videos)
+                + "\nПоза вибором · " + n(r.photos + r.videos - selected)
+                + "\nВибрано для ПК · " + n(selected)
+                + "\n\nУвесь DCIM · " + n(r.dcim)
+                + "\nПрямо в DCIM/Camera · " + n(r.directCamera)
+                + "\nРешта DCIM · " + n(r.dcim - r.directCamera)
+                + "\n\nDCIM уже входить у підсумок після фільтрів. До списку для ПК потрапляють тільки позначені папки."
+                + "\n\nAndroid повертає доступні локальні записи. Кошик і незавершені записи виключаємо ще в запиті, якщо система це підтримує.";
+        new AlertDialog.Builder(this).setTitle("Як пораховано").setMessage(text)
+                .setPositiveButton("Закрити", null).show();
+    }
+
     private void render() {
         Inventory result = session.result;
         int access = Inventory.access(this);
@@ -264,8 +301,14 @@ public final class MainActivity extends Activity {
         photos.setText(ready ? n(p) : "—");
         videos.setText(ready ? n(v) : "—");
         total.setText(ready ? n(p + v) : "—");
-        available.setText(ready ? "Доступно на пристрої · " + n(result.photos + result.videos)
+        available.setText(ready ? "Після фільтрів · " + n(result.photos + result.videos)
                 + "\n" + split(result.photos, result.videos) : "Лише локальні фото й відео");
+        camera.setVisibility(ready ? View.VISIBLE : View.GONE);
+        if (ready) camera.setText("Увесь DCIM · " + n(result.dcim)
+                + "\nCamera · " + n(result.directCamera) + "    Решта · " + n(result.dcim - result.directCamera));
+        details.setVisibility(ready ? View.VISIBLE : View.GONE);
+        details.setEnabled(!busy);
+        all.setEnabled(!busy && ready && folders < result.albums.size());
         folderCount.setText(ready ? "Папки · " + folders + " з " + result.albums.size() : "Папки");
         folderBar.setVisibility(ready && !result.albums.isEmpty() ? View.VISIBLE : View.GONE);
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
@@ -284,7 +327,7 @@ public final class MainActivity extends Activity {
         else if (session.scan != null) explanation = "Читаю каталог медіа Android…";
         else if (limited) explanation = "Обмежений доступ. Підраховано лише дозволені файли. " +
                     "Для повної звірки надай доступ до всіх фото й відео.";
-        else explanation = "Перевір вибрані папки. У кожної свій шлях, навіть коли назви збігаються.";
+        else explanation = "Кожен шлях рахуємо окремо. Сума DCIM охоплює всі його підпапки.";
         if (ready && !result.complete()) {
             if (result.failures > 0) explanation += "\nНе вдалося прочитати частину каталогу. Онови список.";
             if (result.unavailable > 0) explanation += "\nБез назви або шляху · " + n(result.unavailable);
