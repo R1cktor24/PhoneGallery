@@ -12,8 +12,6 @@ namespace PhoneGallery
         long ReadContent(MediaItem item, Stream sink, CancellationToken token);
     }
 
-    // Only compare physical files within the same folder and media kind.
-    // The catalog remains intact even when two streams have identical bytes.
     internal sealed class DuplicateCheck
     {
         private readonly List<MediaItem[]> candidates;

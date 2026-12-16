@@ -43,7 +43,6 @@ public final class MainActivity extends Activity {
     private View progress, permissions, folderBar;
     private boolean restored;
 
-    /** Retain a pending document request and its exact selection through rotation, never on disk. */
     private static final class Session {
         final Context app;
         final Handler main = new Handler(Looper.getMainLooper());
@@ -82,9 +81,7 @@ public final class MainActivity extends Activity {
                         result = data;
                         update();
                     });
-                } catch (OperationCanceledException ignored) {
-                    // A more recent request superseded this one.
-                }
+                } catch (OperationCanceledException ignored) {}
             });
         }
 
@@ -204,7 +201,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        // Selected-photo access can change in Settings even if the permission bits stay identical.
+        // Android can change the photo selection without changing permissions.
         if (!session.busy() && (!restored || session.result == null ||
                 session.result.access != Inventory.access(this))) session.read();
         else render();

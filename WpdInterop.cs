@@ -4,8 +4,7 @@ using System.Runtime.InteropServices.ComTypes;
 
 namespace PhoneGallery.Wpd
 {
-    // ABI subset from PortableDeviceApi.idl and PortableDeviceTypes.idl in the Windows SDK.
-    // Unused slots preserve the exact IUnknown vtable order. Never call unused methods.
+    // Keep unused methods in place to preserve the COM vtable layout.
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     internal struct Key
     {

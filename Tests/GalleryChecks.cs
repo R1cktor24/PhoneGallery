@@ -9,7 +9,6 @@ internal static class GalleryChecks
 {
     const string Storage = "Внутрішнє спільне сховище/";
 
-    // Insertion order matters. A .nomedia marker can arrive after files and subfolders.
     sealed class Tree : ISource
     {
         readonly Dictionary<string, List<Entry>> nodes = new Dictionary<string, List<Entry>>();

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace PhoneGallery
 {
-    // Include public camera subfolders at every depth. Preserve direct parent paths for comparison.
     internal static class GalleryRules
     {
         static readonly HashSet<string> Albums = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

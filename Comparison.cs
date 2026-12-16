@@ -16,7 +16,6 @@ namespace PhoneGallery
         public string Computer { get; set; }
     }
 
-    // This compares two inventories, never the contents of media files.
     internal sealed class Comparison
     {
         public int ImageCount { get; private set; }
@@ -133,8 +132,7 @@ namespace PhoneGallery
             foreach (var item in catalog.Items)
                 computer.Add(new Media(item.RelativeFolder, item.Name, item.Kind, item.Bytes));
 
-            // Match exact records first so a different size cannot consume an exact pair.
-            // Each successive key is a prefix of the previous one, preserving sort order.
+            // Pair exact matches before relaxing the size and type checks.
             phone.Sort(Media.BySize);
             computer.Sort(Media.BySize);
             result.Pair(phone, computer, Media.BySize);
@@ -152,7 +150,6 @@ namespace PhoneGallery
             return result;
         }
 
-        // A merge pass consumes each entry at most once and keeps unpaired entries in place.
         void Pair(List<Media> phone, List<Media> computer, System.Comparison<Media> order)
         {
             int i = 0, j = 0, keepPhone = 0, keepComputer = 0;

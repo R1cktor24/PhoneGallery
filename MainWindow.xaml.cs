@@ -21,7 +21,6 @@ namespace PhoneGallery
         int selection;
         bool searching, pending, closed;
         string sourceName = "";
-        // Only the user or a separate inventory can supply an independent reference.
         string expectedTotal = "", expectedVideos = "";
 
         public MainWindow()

@@ -100,7 +100,6 @@ class Checks
         }
     }
 
-    // Optional integration fixture generated on a dedicated Android emulator.
     static void VerifyEmulatorExport()
     {
         var nested = Scan(new FolderSource(Path.GetFullPath("qa-03")));

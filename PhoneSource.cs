@@ -40,7 +40,7 @@ namespace PhoneGallery
         static T Create<T>(string clsid) => (T)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(clsid), true));
         static void Release(object obj) { if (obj != null) Marshal.ReleaseComObject(obj); }
 
-        // COM allocates the strings. The caller allocates and clears the pointer array.
+        // The caller must free each COM string as well as the pointer array.
         sealed class Strings : IDisposable
         {
             public readonly IntPtr Pointer;
@@ -149,7 +149,7 @@ namespace PhoneGallery
                 entry.Bytes = (long)value;
             else if (data.GetUInt(ref Size, out uint small) >= 0) entry.Bytes = small;
             if (!typed && !entry.Bytes.HasValue && Formats.Identify(name, entry.Hint) == MediaKind.Other)
-                entry.Container = true; // Probe an untyped node so we don't silently lose a subtree.
+                entry.Container = true; // Some drivers omit the folder type.
             return entry;
         }
 

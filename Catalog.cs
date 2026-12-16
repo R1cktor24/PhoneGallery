@@ -38,7 +38,6 @@ namespace PhoneGallery
         public long? Bytes;
     }
 
-    // Implementations own device-specific identifiers. The catalog only needs these two operations.
     internal interface ISource : IDisposable
     {
         string Root { get; }
@@ -133,7 +132,6 @@ namespace PhoneGallery
 
         public void ApplySelection()
         {
-            // A fresh collection gives WPF a new view without stale row filters.
             Items = Albums.Where(a => a.Included).SelectMany(a => a.Files).ToList();
             ImageCount = VideoCount = UnknownSizes = 0;
             ImageBytes = VideoBytes = 0;
@@ -147,7 +145,7 @@ namespace PhoneGallery
 
         public void Scan(ISource source, CancellationToken token, Action<int,int> progress)
         {
-            // A WPD device has a storage node above DCIM. MediaStore paths omit that node.
+            // MediaStore paths omit the WPD storage name.
             bool local = source is FolderSource;
             var pending = new Stack<(string id, string path, string relative, string leaf)>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -173,7 +171,7 @@ namespace PhoneGallery
                     bool ignore = false;
                     try
                     {
-                        // Commit only after enumeration. A late .nomedia hides both files and subfolders.
+                        // A .nomedia entry can arrive last and hide the entire subtree.
                         foreach (var e in source.Children(folder.id, msg => Warn(label + " · " + msg), token))
                         {
                             token.ThrowIfCancellationRequested();

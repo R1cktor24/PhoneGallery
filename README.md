@@ -2,6 +2,14 @@
 
 An offline Windows media scanner and an Android companion for comparing local photos and videos. Both interfaces are in Ukrainian. The applications leave the original media untouched. Neither app transfers media to the cloud or creates a backup.
 
+## Version history
+
+| Version | What changed |
+| --- | --- |
+| 0.1 | Scan Android storage over USB or a local folder on Windows. Filter photos and videos, preview thumbnails and check file sizes. |
+| 0.2 | Export a list of files from Android and compare it with the Windows scan by path, media type and byte count. |
+| 0.3 | Include nested DCIM folders, explain excluded files and check for identical files within each folder using SHA-256. |
+
 ## Run
 
 1. Install the local APK on Android 10 or later. Open Phone Gallery and allow access to photos and videos. Limited access is supported and flagged as incomplete.
@@ -9,7 +17,6 @@ An offline Windows media scanner and an Android companion for comparing local ph
 3. On Windows 10 or 11 with .NET Framework 4.8 or later, start Phone Gallery. Unlock the phone, connect a USB data cable, choose **File transfer**, select the correct device and click **Сканувати**. Use **Оновити** to refresh the device list.
 4. Use **Папки** to compare paths and adjust the current scan. Folder selection changes the totals. Name, type and **Увесь DCIM** filters change the visible rows only. Use **Вибрати всі** to include every eligible folder. A preview is shown when a thumbnail is available.
 5. Open **Звірити**. Enter a local total and optionally its video count for a quick comparison. The ±20 indicator applies to manual counts only. The detailed check always compares individual entries. For a detailed check choose the intended report and **Зчитати з USB**. The report must exist when scanning. If the driver hides it, copy the JSON to Windows and use **Відкрити JSON з ПК**.
-
 6. For an optional duplicate check, open **Повтори в папках** on Windows. The dialog estimates the amount of data to read. Press **Перевірити SHA-256** to read the candidate files. The first tab summarizes counts per folder. The second tab lists matching files. The main totals, JSON and folder selection stay unchanged.
 
 ## Windows build and checks

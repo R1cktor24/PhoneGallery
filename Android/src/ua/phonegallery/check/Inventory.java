@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** One read-only snapshot of the MediaStore rows visible to the app. */
 final class Inventory {
     private static final int PHOTOS = 1, VIDEOS = 2, SELECTED = 4;
     static final int FULL = PHOTOS | VIDEOS;
@@ -154,7 +153,6 @@ final class Inventory {
         } catch (OperationCanceledException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            // Keep the readable rows, but prohibit a complete report for this snapshot.
             failures++;
         }
     }
@@ -176,7 +174,7 @@ final class Inventory {
                     json.endObject();
                 }
             }
-            // Do not finalize a valid-looking JSON file if a permission was revoked during export.
+            // Leave the JSON incomplete if access changed during export.
             if (access != access(app)) throw new SecurityException();
             json.endArray().endObject();
         }
