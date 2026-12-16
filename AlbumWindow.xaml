@@ -8,9 +8,11 @@
     </Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="Папки галереї" FontWeight="SemiBold" FontSize="23"/>
-      <TextBlock Text="Вибір стосується лише файлів у самій папці. Вкладені папки можна вибирати окремо." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+      <TextBlock x:Name="Dcim" FontWeight="SemiBold" Foreground="#1853A6" Margin="0,7,0,0" TextWrapping="Wrap"/>
+      <TextBlock Text="Кожен рядок рахує файли безпосередньо в папці. У підсумок потрапляють усі позначені рядки." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
     </StackPanel>
     <DockPanel Grid.Row="1" Margin="0,15,0,10">
+      <Button DockPanel.Dock="Right" Content="Вибрати всі" Click="SelectAll" Padding="12,5" Margin="8,0,0,0"/>
       <Button DockPanel.Dock="Right" Content="Типовий вибір" Click="Reset" Padding="12,5" Margin="8,0,0,0"/>
       <TextBlock Text="Пошук за шляхом" Margin="0,0,10,0" VerticalAlignment="Center"/>
       <TextBox x:Name="Find" Style="{StaticResource Field}" TextChanged="SearchFolders" AutomationProperties.Name="Пошук за шляхом"/>

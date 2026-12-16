@@ -68,7 +68,8 @@ internal static class GalleryChecks
             "Pictures/Screenshots", "Pictures/Instagram", "Movies/Instagram",
             "Pictures/Viber", "Movies/Viber", "Pictures/WhatsApp", "Pictures", "Movies",
             "Download", "Pictures/ChatGPT", "Pictures/Background", "Pictures/FacePic",
-            "Movies/youcut", "Pictures/Messenger"
+            "Movies/youcut", "Pictures/Messenger", "Pictures/Background Eraser",
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images", "Movies/WhatsApp Video"
         };
         foreach (string path in paths) visible.Add(path + "/same.JPG");
         visible.Add("Movies/Telegram/clip.mp4", 20);
@@ -112,16 +113,35 @@ internal static class GalleryChecks
             clean.Albums.Count == 1 && clean.Albums[0].Count == 1 && clean.Skipped == 0,
             "WPD type hints cannot expose hidden files and exclusions are not scan errors");
 
+        var archive = new Tree();
+        archive.Add("DCIM/Camera/a.jpg");
+        archive.Add("DCIM/Camera/Imported/item.jpg");
+        archive.Add("DCIM/Restored/2020/Trip/day/file.mp4");
+        archive.Add("DCIM/Restored/2020/Trip/day/Cache/ignore.jpg");
+        archive.Add("DCIM/Restored/2020/Trip/.hidden/test.png");
+        archive.Add("DCIM/Restored/2020/Trip/Trash/test.png");
+        archive.Add("dcim/other/one.JPG");
+        archive.Add("DCIM/pic.jpg");
+        archive.Add("DCIM-backup/Saved/other.jpg");
+        archive.Add("Pictures/DCIM/Restored/file.mov");
+        var nested = Scan(archive);
+        check(nested.Albums.Count == 7 && nested.Items.Count == 5 && nested.VideoCount == 1 &&
+            nested.Albums.Where(a=>a.InDcim).Sum(a=>a.Count) == 5 &&
+            nested.Albums.Where(a=>a.DirectCamera).Sum(a=>a.Count) == 1,
+            "Count the entire DCIM tree once, separate direct Camera and reject similar prefixes");
+        check(nested.Items.All(i=>!i.Name.StartsWith("ignore")) &&
+            nested.Albums.Count(a=>a.Included)==5 && nested.ExcludedFolders==3,
+            "Recursive camera selection still prunes hidden, cache and trash directories");
         var choices = new Tree();
         choices.Add("Pictures/keep.png", 30);
         choices.Add("Pictures/TelegramBackup/item.jpg");
         choices.Add("Pictures/Other/item.mp4");
-        choices.Add("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/photo.jpg", 50);
-        choices.Add("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/second.jpg", null);
+        choices.Add("Android/media/app/Other/photo.jpg", 50);
+        choices.Add("Android/media/app/Other/second.jpg", null);
         var optional = Scan(choices);
         check(optional.Albums.Count == 4 && optional.Items.Count == 1 && optional.Items[0].Name == "keep.png",
             "Allowed parents do not include arbitrary children or partial album name matches");
-        var alias = optional.Albums.Single(a => a.Path.EndsWith("/WhatsApp Images/"));
+        var alias = optional.Albums.Single(a => a.Path.EndsWith("/app/Other/"));
         check(!alias.DefaultIncluded && !alias.Included && alias.Count == 2,
             "Android/media remains available for explicit opt-in");
         alias.Included = true;

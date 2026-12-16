@@ -14,7 +14,7 @@ namespace PhoneGallery
         public override string ToString() => Name;
     }
 
-    internal sealed class PhoneSource : ISource
+    internal sealed class PhoneSource : ISource, IContentReader
     {
         const string ObjectFormat = "EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C";
         const string ClientFormat = "204D9F0C-2292-4080-9F42-40664E70F859";
@@ -216,6 +216,21 @@ namespace PhoneGallery
 
         private MemoryStream OpenResource(string id, Key key, int limit)
         {
+            var memory = new MemoryStream();
+            try
+            {
+                ReadResource(id, key, memory, limit, CancellationToken.None);
+                memory.Position = 0;
+                return memory;
+            }
+            catch { memory.Dispose(); throw; }
+        }
+
+        public long ReadContent(MediaItem item, Stream sink, CancellationToken token) =>
+            ReadResource(item.Id, DefaultResource, sink, item.Bytes.Value, token);
+
+        private long ReadResource(string id, Key key, Stream sink, long limit, CancellationToken token)
+        {
             content.Transfer(out IResources resources);
             try
             {
@@ -224,21 +239,19 @@ namespace PhoneGallery
                 var count = Marshal.AllocCoTaskMem(4);
                 try
                 {
-                    var memory = new MemoryStream();
-                    try
+                    long total = 0;
+                    byte[] buffer = new byte[Math.Max(32768, Math.Min((long)optimal, 256 * 1024))];
+                    while (true)
                     {
-                        byte[] buffer = new byte[32768];
-                        while (true)
-                        {
-                            stream.Read(buffer, buffer.Length, count);
-                            int read = Marshal.ReadInt32(count);
-                            if (read == 0) { memory.Position = 0; return memory; }
-                            if (read < 0 || read > buffer.Length || memory.Length + read > limit)
-                                throw new InvalidDataException("Перевищено допустимий розмір ресурсу.");
-                            memory.Write(buffer, 0, read);
-                        }
+                        token.ThrowIfCancellationRequested();
+                        stream.Read(buffer, buffer.Length, count);
+                        int read = Marshal.ReadInt32(count);
+                        if (read == 0) return total;
+                        if (read < 0 || read > buffer.Length || read > limit - total)
+                            throw new InvalidDataException("Перевищено допустимий розмір ресурсу.");
+                        sink.Write(buffer, 0, read);
+                        total += read;
                     }
-                    catch { memory.Dispose(); throw; }
                 }
                 finally { Marshal.FreeCoTaskMem(count); Release(stream); }
             }

@@ -29,6 +29,7 @@ namespace PhoneGallery
             ScanInfo.Text=$"Сканування ПК    ·    {data.Items.Count:N0} медіафайлів    ·    {data.ImageCount:N0} фото    ·    {data.VideoCount:N0} відео";
             TargetTotal.Text=total;
             TargetVideos.Text=videos;
+            Recount(this, null);
             Reports.ItemsSource=data.Reports;
             if (data.Reports.Count==1) Reports.SelectedIndex=0;
             Flags.Text=Partial ? "Сканування ПК неповне. Перевір попередження." : "";
@@ -50,22 +51,38 @@ namespace PhoneGallery
             if (catalog==null) return;
             Delta.Foreground=Warning;
             ValidTargets=false;
-            if (!Parse(TargetTotal.Text,out int total) || !Parse(TargetVideos.Text,out int videos) || videos>total)
+            DerivedPhotos.Text="";
+            if (string.IsNullOrWhiteSpace(TargetTotal.Text) && string.IsNullOrWhiteSpace(TargetVideos.Text))
             {
-                DerivedPhotos.Text="Фото —";
+                ValidTargets=true;
+                Delta.Foreground=Foreground;
+                Delta.Text="Можеш ввести кількість локальних файлів з Android або відразу звірити список нижче.";
+                return;
+            }
+            bool byType=!string.IsNullOrWhiteSpace(TargetVideos.Text);
+            int videos=0;
+            if (!Parse(TargetTotal.Text,out int total) || (byType && (!Parse(TargetVideos.Text,out videos) || videos>total)))
+            {
                 Delta.Text="Введи цілі невід’ємні числа. Кількість відео не може перевищувати загальну.";
                 return;
             }
             ValidTargets=true;
             int photos=total-videos;
-            DerivedPhotos.Text=$"Фото — {photos:N0}";
-            if (catalog.ImageCount==photos && catalog.VideoCount==videos)
+            if (byType) DerivedPhotos.Text=$"Фото — {photos:N0}";
+            bool same=catalog.Items.Count==total && (!byType || catalog.VideoCount==videos);
+            if (same)
             {
                 Delta.Text=Partial ? "Числа збігаються, але сканування ПК неповне." :
-                    "Кількість фото й відео збігається з введеними числами. Звірка окремих файлів — нижче.";
+                    "Кількість збігається. Звірка окремих файлів — нижче.";
                 if (!Partial) Delta.Foreground=Success;
+                return;
             }
-            else Delta.Text=$"Різниця (ПК мінус орієнтир)    ·    Усього {Offset(catalog.Items.Count,total)}    ·    Фото {Offset(catalog.ImageCount,photos)}    ·    Відео {Offset(catalog.VideoCount,videos)}";
+            bool close=Math.Abs(catalog.Items.Count-total)<=20 &&
+                (!byType || (Math.Abs(catalog.ImageCount-photos)<=20 && Math.Abs(catalog.VideoCount-videos)<=20));
+            Delta.Text=$"ПК мінус орієнтир    ·    Усього {Offset(catalog.Items.Count,total)}" +
+                (byType ? $"    ·    Фото {Offset(catalog.ImageCount,photos)}    ·    Відео {Offset(catalog.VideoCount,videos)}" : "") +
+                (Partial ? "    ·    Неповне сканування" : close ? "    ·    У межах ±20" : "    ·    Понад ±20");
+            if (close && !Partial) Delta.Foreground=Foreground;
         }
 
         void ReportChanged(object sender,RoutedEventArgs e)

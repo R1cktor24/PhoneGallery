@@ -1,0 +1,64 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Class="PhoneGallery.DuplicateWindow" Title="Phone Gallery  ·  Повтори в папках" Width="920" Height="630" MinWidth="740" MinHeight="525"
+    WindowStartupLocation="CenterOwner" Background="#F4F6FA" Foreground="#172742" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources><ResourceDictionary Source="GalleryStyle.xaml"/></Window.Resources>
+  <Grid Margin="24,18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel>
+      <TextBlock Text="Повтори в папках" FontWeight="SemiBold" FontSize="23"/>
+      <TextBlock Text="Порівнюємо файли одного типу й розміру в межах кожної вибраної папки. Пошук і фільтр типу тут не діють." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+    </StackPanel>
+    <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,14,0,12" Padding="16,12">
+      <StackPanel>
+        <DockPanel>
+          <Button x:Name="Verify" Content="Перевірити SHA-256" Click="VerifyClick" Style="{StaticResource Primary}" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="Plan" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="16"/>
+            <TextBlock Text="Читаємо вміст частинами. Файли залишаться на місці й у списку." Margin="0,4,0,0" Style="{StaticResource Muted}"/>
+          </StackPanel>
+        </DockPanel>
+        <ProgressBar Height="4" x:Name="Progress" Margin="0,10,0,0" Foreground="#205BC1" Visibility="Collapsed"/>
+      </StackPanel>
+    </Border>
+    <StackPanel Grid.Row="2" Margin="0,0,0,12">
+      <TextBlock x:Name="Summary" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Notice" Foreground="#974312" TextWrapping="Wrap"/>
+    </StackPanel>
+    <Border Grid.Row="3" Style="{StaticResource Panel}" Padding="1">
+      <Grid>
+        <TabControl x:Name="Results" Visibility="Collapsed" BorderThickness="0" Padding="0" Margin="4">
+          <TabItem Header="За папками" Padding="12,6">
+            <DataGrid x:Name="Totals" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False"
+                IsReadOnly="True" BorderThickness="0" Background="White" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" RowHeight="37" EnableRowVirtualization="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Папка" Width="*" Binding="{Binding Folder}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Файлів" Width="100" Binding="{Binding Count}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Повторів" Width="104" Binding="{Binding Copies}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Після групування" Width="160" Binding="{Binding Grouped}" ElementStyle="{StaticResource Cell}"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </TabItem>
+          <TabItem Header="Файли зі збігами" Padding="12,6">
+            <DataGrid x:Name="Matches" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False"
+                IsReadOnly="True" BorderThickness="0" Background="White" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" RowHeight="37" EnableRowVirtualization="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Група" Width="80" Binding="{Binding Number}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Папка" Width="*" Binding="{Binding Folder}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Назва" Width="1.25*" Binding="{Binding Name}" ElementStyle="{StaticResource Cell}"/>
+                <DataGridTextColumn Header="Розмір" Width="120" Binding="{Binding Size}" SortMemberPath="Bytes" ElementStyle="{StaticResource Cell}"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </TabItem>
+        </TabControl>
+        <TextBlock x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="Тут з’являться групи файлів з однаковим SHA-256."/>
+      </Grid>
+    </Border>
+    <DockPanel Grid.Row="4" Margin="0,14,0,0">
+      <Button x:Name="Done" DockPanel.Dock="Right" Content="Закрити" Click="DoneClick" IsCancel="True"/>
+      <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,14,0" Text="Три однакові файли утворюють одну групу з двома повторами. Перевірка нічого не видаляє."/>
+    </DockPanel>
+  </Grid>
+</Window>

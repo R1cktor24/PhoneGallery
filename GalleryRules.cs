@@ -3,12 +3,12 @@ using System.Collections.Generic;
 
 namespace PhoneGallery
 {
-    // Match only the direct parent. Folder identity still includes its entire path.
+    // Include public camera subfolders at every depth. Preserve direct parent paths for comparison.
     internal static class GalleryRules
     {
         static readonly HashSet<string> Albums = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Camera", "DCIM", "Telegram", "Screenshots", "Instagram", "Viber", "WhatsApp", "Pictures", "Movies", "Download", "ChatGPT", "Background", "FacePic", "youcut", "Messenger"
+            "Camera", "DCIM", "Telegram", "Screenshots", "Instagram", "Viber", "WhatsApp", "WhatsApp Images", "WhatsApp Video", "Pictures", "Movies", "Download", "ChatGPT", "Background", "Background Eraser", "FacePic", "youcut", "Messenger"
         };
 
         static readonly HashSet<string> Service = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -16,7 +16,10 @@ namespace PhoneGallery
             "cache", "caches", "app_cache", "image_cache", "imagecache", "video_cache", "videocache", "media_cache", "mediacache", "code_cache", "disk_cache", "diskcache", "thumbs", "thumbnails", "thumbnail", "thumbnailcache", "trash", "trash-store", "trash-storage", "trashed", "recycle", "recyclebin", "recycle bin", "$recycle.bin", "lost.dir", "tmp", "temp", "temporary", "кеш", "кошик", "корзина"
         };
 
-        public static bool IncludeByDefault(string leaf) => Albums.Contains(leaf);
+        public static bool InDcim(string path) =>
+            path.StartsWith("DCIM/", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IncludeByDefault(string path, string leaf) => InDcim(path) || Albums.Contains(leaf);
 
         public static bool SkipFolder(string parent, string leaf)
         {

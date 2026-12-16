@@ -14,10 +14,10 @@
     <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="15,11" Margin="0,14,0,14">
       <StackPanel>
         <DockPanel>
-          <TextBlock Text="Контрольні числа" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,18,0"/>
+          <TextBlock Text="Локальний орієнтир" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,18,0"/>
           <TextBlock Text="Усього" VerticalAlignment="Center"/>
           <TextBox x:Name="TargetTotal" Width="93" Style="{StaticResource Field}" Margin="8,0,14,0" TextChanged="Recount" AutomationProperties.Name="Очікувана кількість медіа"/>
-          <TextBlock Text="З них відео" VerticalAlignment="Center"/>
+          <TextBlock Text="Відео (за бажанням)" VerticalAlignment="Center"/>
           <TextBox x:Name="TargetVideos" Width="87" Style="{StaticResource Field}" Margin="8,0,14,0" TextChanged="Recount" AutomationProperties.Name="Очікувана кількість відео"/>
           <TextBlock x:Name="DerivedPhotos" VerticalAlignment="Center" FontWeight="SemiBold"/>
         </DockPanel>

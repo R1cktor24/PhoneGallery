@@ -74,9 +74,41 @@ class Checks
         using(var file=File.Create(output)) png.Save(file);
     }
 
+    static void CheckDuplicateDialog(string root)
+    {
+        Create(root,"Pictures/sample/first.png",1200);
+        Create(root,"Pictures/sample/copy.png",1200);
+        Create(root,"Pictures/sample/third.png",1200);
+        Create(root,"Pictures/sample/different.png",1200);
+        using (var file = File.OpenWrite(Path.Combine(root,"Pictures/sample/different.png"))) file.WriteByte(9);
+        using (var source = new FolderSource(Path.Combine(root,"Pictures/sample")))
+        {
+            var data = Scan(source);
+            var dialog = new DuplicateWindow(data,source,new SemaphoreSlim(1));
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            dialog.Dispatcher.BeginInvoke(new Action(async () => {
+                try { await dialog.RunAsync(); }
+                finally { frame.Continue = false; }
+            }));
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            Check(dialog.Matches.Items.Count==3 && dialog.Totals.Items.Count==1 &&
+                dialog.Summary.Text.Contains("Повторів — 2") && dialog.Summary.Text.Contains("Після групування — 2") &&
+                data.Items.Count==4 && Directory.GetFiles(source.Root).Length==4,
+                "The duplicate window groups a local stream by SHA-256 without changing files or selection");
+            Render(dialog,"copies.png");
+            dialog.Close();
+        }
+    }
+
     // Optional integration fixture generated on a dedicated Android emulator.
     static void VerifyEmulatorExport()
     {
+        var nested = Scan(new FolderSource(Path.GetFullPath("qa-03")));
+        var report = Comparison.Read(nested.Reports.Single().Id, nested);
+        Check(nested.Albums.Count==9 && nested.ImageCount==6 && nested.VideoCount==2 &&
+            nested.Albums.Where(a=>a.InDcim).Sum(a=>a.Count)==4 && report.FullAccess &&
+            report.Matched==8 && report.Differences.Count==0,
+            "The updated Android export matches nested DCIM, WhatsApp, Background Eraser and cache filters on Windows");
         var data = Scan(new FolderSource(Path.GetFullPath("qa-storage")));
         Check(data.Items.Count==4 && data.Albums.Count==5 && data.Reports.Count>=1,
             "Emulator folder inventory and export detection");
@@ -151,6 +183,8 @@ class Checks
                     Check(window.Files.Items.Count==4 && window.TotalSize.Text.StartsWith("111"),"Window counts and size");
                     window.Filter.SelectedIndex=2;
                     Check(window.Files.Items.Count==1,"Video filter");
+                    window.Filter.SelectedIndex=3;
+                    Check(window.Files.Items.Count==2 && window.Total.Text=="4","DCIM view leaves the total unchanged");
                     window.Filter.SelectedIndex=0;
                     window.Search.Text="pictureS";
                     Check(window.Files.Items.Count==1,"Search by folder");
@@ -169,6 +203,12 @@ class Checks
                     picker.SaveChoices();
                     Check(report.Items.Count == 2 && report.ImageCount == 1 && report.ImageBytes == 2000000,
                         "Folder dialog commits the new totals");
+                    picker.SelectAll(null,null);
+                    picker.SaveChoices();
+                    Check(picker.List.Items.Count==3 && report.Items.Count==4 && picker.Dcim.Text.Contains("— 2"),
+                        "All folders clears a search filter and preserves the DCIM subtotal");
+                    row.Active = false;
+                    picker.SaveChoices();
                     picker.Close();
                     var compare = new CompareWindow(report, null, new SemaphoreSlim(1), "10 251", "1962");
                     Check(compare.ValidTargets && new string(compare.DerivedPhotos.Text.Where(char.IsDigit).ToArray())=="8289",
@@ -177,10 +217,21 @@ class Checks
                     Check(!compare.ValidTargets, "Refuse a video count larger than the total");
                     compare.TargetVideos.Text = "1"; compare.TargetTotal.Text = "2";
                     Check(compare.Delta.Text.Contains("збігається"),"Live count check");
+                    compare.TargetVideos.Clear();
+                    compare.TargetTotal.Text="22";
+                    Check(compare.ValidTargets && compare.Delta.Text.Contains("У межах ±20") && compare.DerivedPhotos.Text=="",
+                        "An optional local total accepts the boundary without inventing photo or video counts");
+                    compare.TargetTotal.Text="23";
+                    Check(compare.Delta.Text.Contains("Понад ±20"),"Manual reference flags a difference over 20");
+                    compare.TargetTotal.Text="22"; compare.TargetVideos.Text="22";
+                    Check(compare.Delta.Text.Contains("Понад ±20"),"A category beyond the tolerance is still flagged");
+                    compare.TargetTotal.Clear(); compare.TargetVideos.Clear();
+                    Check(compare.ValidTargets && compare.Delta.Text.Contains("локальних"), "A manual target can be cleared");
                     compare.Close();
                     if (args.Contains("--qa")) VerifyEmulatorExport();
                 }
                 Check(File.Exists(Path.Combine(root,"Download/document.pdf")) && Directory.GetFiles(root,"*",SearchOption.AllDirectories).Length==5,"Input files retained");
+                if (args.Contains("--ui")) CheckDuplicateDialog(root);
             }
             finally { Directory.Delete(root, true); }
             var sample = Scan(new Sample());
@@ -189,6 +240,7 @@ class Checks
             Check(Scan(new Sample(), true).Stopped, "Cancellation");
             Check(Formats.Identify("x.JPG.tmp", MediaKind.Other)==MediaKind.Other && Formats.Identify("x.DnG", MediaKind.Other)==MediaKind.Image, "Recognized final extension only");
             GalleryChecks.Run(Check);
+            DuplicateChecks.Run(Check);
             ComparisonChecks.Run(Check);
             var values = PhoneSource.Options();
             try

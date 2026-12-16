@@ -62,6 +62,9 @@ namespace PhoneGallery
     {
         public string Path { get; }
         public string Leaf { get; }
+        public string RelativePath { get; }
+        public bool InDcim => GalleryRules.InDcim(RelativePath);
+        public bool DirectCamera => RelativePath.Equals("DCIM/Camera/", StringComparison.OrdinalIgnoreCase);
         public bool DefaultIncluded { get; }
         public bool Included { get; set; }
         public readonly List<MediaItem> Files = new List<MediaItem>();
@@ -69,9 +72,10 @@ namespace PhoneGallery
         public int ImageCount { get; private set; }
         public int VideoCount => Count - ImageCount;
 
-        public Album(string path, string leaf, bool include)
+        public Album(string path, string relative, string leaf, bool include)
         {
             Path = path;
+            RelativePath = relative;
             Leaf = leaf;
             Included = DefaultIncluded = include;
         }
@@ -148,7 +152,8 @@ namespace PhoneGallery
             var pending = new Stack<(string id, string path, string relative, string leaf)>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
             string start = local ? new DirectoryInfo(source.Root).Name : "";
-            pending.Push((source.Root, "", "", start));
+            string rootPath = start.Equals("DCIM", StringComparison.OrdinalIgnoreCase) ? start + "/" : "";
+            pending.Push((source.Root, "", rootPath, start));
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int consecutiveFailures = 0, selected = 0;
             try
@@ -161,8 +166,8 @@ namespace PhoneGallery
                     if (!visited.Add(folder.id)) { Warn("Повторна папка · " + label); continue; }
                     bool root = folder.id == source.Root;
                     if (local && root && GalleryRules.SkipFolder("", start)) { ExcludedFolders++; continue; }
-                    bool include = (local && root) || GalleryRules.IncludeByDefault(folder.leaf);
-                    var album = new Album(label, folder.leaf, include);
+                    bool include = (local && root) || GalleryRules.IncludeByDefault(folder.relative, folder.leaf);
+                    var album = new Album(label, folder.relative, folder.leaf, include);
                     var children = new List<Entry>();
                     var exports = new List<ExportFile>();
                     bool ignore = false;
@@ -228,7 +233,7 @@ namespace PhoneGallery
         }
     }
 
-    internal sealed class FolderSource : ISource
+    internal sealed class FolderSource : ISource, IContentReader
     {
         public string Root { get; }
         public FolderSource(string root) { Root = root; }
@@ -251,6 +256,22 @@ namespace PhoneGallery
                 }
                 catch (Exception ex) when (Catalog.Recoverable(ex)) { warn(ex.Message); continue; }
                 yield return entry;
+            }
+        }
+
+        public long ReadContent(MediaItem item, Stream sink, CancellationToken token)
+        {
+            using (var input = File.OpenRead(item.Id))
+            {
+                if (input.Length != item.Bytes) throw new IOException("File size changed.");
+                byte[] buffer = new byte[128 * 1024];
+                int n;
+                while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    sink.Write(buffer, 0, n);
+                }
+                return input.Position;
             }
         }
 

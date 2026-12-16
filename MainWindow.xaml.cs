@@ -21,8 +21,8 @@ namespace PhoneGallery
         int selection;
         bool searching, pending, closed;
         string sourceName = "";
-        // Editable reference for a first comparison, never used to filter scan results.
-        string expectedTotal = "10251", expectedVideos = "1962";
+        // Only the user or a separate inventory can supply an independent reference.
+        string expectedTotal = "", expectedVideos = "";
 
         public MainWindow()
         {
@@ -134,7 +134,7 @@ namespace PhoneGallery
             var token=cancellation.Token;
             var data=new Catalog();
             report=null;
-            AlbumButton.IsEnabled=CompareButton.IsEnabled=false;
+            AlbumButton.IsEnabled=CompareButton.IsEnabled=Repeats.IsEnabled=false;
             AlbumButton.Content="Папки";
             selection++;
             Files.ItemsSource=null;
@@ -179,6 +179,7 @@ namespace PhoneGallery
             AlbumButton.IsEnabled=data.Albums.Count>0;
             AlbumButton.Content=$"Папки · {data.Albums.Count(a=>a.Included)} з {data.Albums.Count}";
             CompareButton.IsEnabled=true;
+            Repeats.IsEnabled=current is IContentReader && data.Items.Count>1;
             Photos.Text=data.ImageCount.ToString("N0"); Videos.Text=data.VideoCount.ToString("N0");
             Total.Text=data.Items.Count.ToString("N0");
             PhotoSize.Text=Catalog.Format(data.ImageBytes); VideoSize.Text=Catalog.Format(data.VideoBytes);
@@ -212,6 +213,12 @@ namespace PhoneGallery
             }
         }
 
+        void RepeatsClick(object sender, RoutedEventArgs e)
+        {
+            if (report==null || !(current is IContentReader reader)) return;
+            new DuplicateWindow(report,reader,io) { Owner=this }.ShowDialog();
+        }
+
         void CompareClick(object sender, RoutedEventArgs e)
         {
             if (report==null) return;
@@ -234,7 +241,8 @@ namespace PhoneGallery
             var view=CollectionViewSource.GetDefaultView(report.Items);
             view.Filter=o=>{
                 var m=(MediaItem)o;
-                return (type<=0 || (int)m.Kind==type) && (query.Length==0 ||
+                bool show = type == 3 ? GalleryRules.InDcim(m.RelativeFolder) : type <= 0 || (int)m.Kind == type;
+                return show && (query.Length==0 ||
                     m.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
                     m.Folder.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0);
             };

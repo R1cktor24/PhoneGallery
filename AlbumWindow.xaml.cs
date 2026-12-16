@@ -22,6 +22,9 @@ namespace PhoneGallery
             catalog = data;
             rows = data.Albums.OrderByDescending(a => a.Included).ThenByDescending(a => a.Count)
                 .ThenBy(a => a.Path).Select(a => new AlbumChoice { Album=a, Active=a.Included }).ToList();
+            var dcim = data.Albums.Where(a => a.InDcim).Sum(a => a.Count);
+            var camera = data.Albums.Where(a => a.DirectCamera).Sum(a => a.Count);
+            Dcim.Text = $"Увесь DCIM після фільтрів — {dcim:N0}    ·    Прямо в DCIM/Camera — {camera:N0}    ·    Решта DCIM — {dcim-camera:N0}";
             List.ItemsSource = rows;
             UpdateSummary();
         }
@@ -29,7 +32,7 @@ namespace PhoneGallery
         void UpdateSummary()
         {
             var selected = rows.Where(r => r.Active).ToList();
-            Summary.Text = $"Папок — {selected.Count} з {rows.Count}    ·    Фото — {selected.Sum(r=>r.Album.ImageCount):N0}    ·    Відео — {selected.Sum(r=>r.Album.VideoCount):N0}";
+            Summary.Text = $"Папки {selected.Count} з {rows.Count}   ·   Фото {selected.Sum(r=>r.Album.ImageCount):N0}   ·   Відео {selected.Sum(r=>r.Album.VideoCount):N0}   ·   Разом {selected.Sum(r=>r.Album.Count):N0}";
         }
 
         void SearchFolders(object sender, RoutedEventArgs e)
@@ -41,9 +44,18 @@ namespace PhoneGallery
         }
 
         void Choose(object sender, RoutedEventArgs e) => UpdateSummary();
-        void Reset(object sender, RoutedEventArgs e)
+        internal void SelectAll(object sender, RoutedEventArgs e)
+        {
+            foreach (var row in rows) row.Active = true;
+            Find.Clear();
+            List.Items.Refresh();
+            UpdateSummary();
+        }
+
+        internal void Reset(object sender, RoutedEventArgs e)
         {
             foreach (var row in rows) row.Active = row.Album.DefaultIncluded;
+            Find.Clear();
             List.Items.Refresh();
             UpdateSummary();
         }
