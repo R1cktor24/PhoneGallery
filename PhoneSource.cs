@@ -18,7 +18,7 @@ namespace PhoneGallery
     {
         const string ObjectFormat = "EF6B490D-5CD8-437A-AFFC-DA8B60EE4A3C";
         const string ClientFormat = "204D9F0C-2292-4080-9F42-40664E70F859";
-        static Key DisplayName = new Key(ObjectFormat, 4), FileName = new Key(ObjectFormat, 12),
+        static Key DisplayName = new Key(ObjectFormat, 4), PersistentId = new Key(ObjectFormat, 5), FileName = new Key(ObjectFormat, 12),
             Hidden = new Key(ObjectFormat, 9), SystemFile = new Key(ObjectFormat, 10),
             Size = new Key(ObjectFormat, 11), ContentType = new Key(ObjectFormat, 7),
             Created = new Key(ObjectFormat, 18), Modified = new Key(ObjectFormat, 19), Authored = new Key(ObjectFormat, 20),
@@ -131,7 +131,7 @@ namespace PhoneGallery
                 device.Content(out content);
                 content.Properties(out properties);
                 keys = Create<IKeys>("de2d022d-2480-43be-97f0-d1fa2cf98f4f");
-                keys.Add(ref FileName); keys.Add(ref DisplayName); keys.Add(ref ContentType); keys.Add(ref Size);
+                keys.Add(ref FileName); keys.Add(ref DisplayName); keys.Add(ref PersistentId); keys.Add(ref ContentType); keys.Add(ref Size);
                 keys.Add(ref Hidden); keys.Add(ref SystemFile);
                 keys.Add(ref Created); keys.Add(ref Modified); keys.Add(ref Authored);
             }
@@ -170,7 +170,12 @@ namespace PhoneGallery
             else if (data.GetUInt(ref Size, out uint small) >= 0) entry.Bytes = small;
             if (!typed && !entry.Bytes.HasValue && Formats.Identify(name, entry.Hint) == MediaKind.Other)
                 entry.Container = true; // Some drivers omit the folder type.
-            if (!entry.Container)
+            if (entry.Container)
+            {
+                if (data.GetString(ref PersistentId, out string persistentId) >= 0)
+                    entry.PersistentId = persistentId;
+            }
+            else
                 entry.Dates = new MediaDates(ReadDate(data, ref Created), ReadDate(data, ref Modified), ReadDate(data, ref Authored));
             return entry;
         }

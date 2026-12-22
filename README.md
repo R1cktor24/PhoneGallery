@@ -1,6 +1,6 @@
 # Phone Gallery
 
-Browse Android photos and videos on Windows, compare inventories, and copy selected files over USB with SHA-256 verification. The Windows 0.4 preview works with the Android 0.3 companion. Both interfaces are in Ukrainian. Phone access is read-only. The applications do not upload media or run a background backup.
+Browse Android photos and videos on Windows, compare inventories, and copy selected files over USB with SHA-256 verification. The Windows 0.5 preview works with the Android 0.3 companion. Both interfaces are in Ukrainian. Phone access is read-only. The applications do not upload media or run a background backup.
 
 ## Version history
 
@@ -10,6 +10,14 @@ Browse Android photos and videos on Windows, compare inventories, and copy selec
 | 0.2 | Export a list of files from Android and compare it with the Windows scan by path, media type and byte count. |
 | 0.3 | Include nested DCIM folders, explain excluded files and check for identical files within each folder using SHA-256. |
 | 0.4 preview (Windows) | Copy a single file, a selection or the full scanned gallery to one folder. Review names and space, preserve available dates, track progress, cancel and retry with SHA-256 verification. |
+| 0.5 preview (Windows) | Reconcile an existing flat archive and copy only new or pending files after a full scan. Save verification history locally and exclude conflicts from the automatic queue. |
+
+## Copy only new files after a rescan
+
+1. Run a complete scan of the USB device or a local test folder. Click **Резервне копіювання**. Backup uses all media in the completed scan, regardless of search and selection filters.
+2. Click **Вибрати архів** and select a local folder. If it already contains files and has no history for this source, review the estimate and click **Звірити наявний архів**. This may read the entire previous archive from USB. Keep the device and archive unchanged until it finishes.
+3. Review the proposed names and available space. Click **Копіювати лише нові** to start copying new or previously pending entries. Changed, missing, and ambiguous entries are displayed separately. An interrupted attempt keeps its chosen name. If that name now exists without a recorded verification, the next plan marks it for review.
+4. On the next connection, scan again and select the same archive folder. Files with unchanged recorded metadata are skipped without reading their content. Files with incomplete metadata require review.
 
 ## Copy a selection or the full gallery
 
@@ -88,7 +96,10 @@ $classes = New-Item -ItemType Directory -Force -Path ..\rules-test
 
 ## Architecture and limitations
 
-- The incremental backup planner compares complete source and archive inventories with verified copy records for one source and archive profile. It proposes transfers for new and pending files, and reports changes, missing copies and possible moves. It works entirely from metadata supplied by the caller and reserves destination names without opening media. The Windows interface and persistent history are not connected to this planner yet.
+- The incremental backup planner compares complete source and archive inventories with verified copy records for one source and archive profile. It proposes transfers for new and pending files, and reports changes, missing copies and possible moves. It works entirely from metadata supplied by the caller and reserves destination names without opening media.
+- The backup index stores one versioned JSON Lines journal per source and archive profile in `%LOCALAPPDATA%/PhoneGallery/BackupIndex`. It distinguishes pending entries from verified copies, preserving the actual file name, metadata, recorded SHA-256 digest and verification time. Each write is flushed. A damaged or incompatible index is rejected without replacing it.
+- Initial archive reconciliation estimates source reads from sizes and compares SHA-256 within matching size groups. It records only unambiguous pairs and keeps unresolved files out of the automatic copy queue. The flat archive is opened read-only. The baseline is committed as one journal entry after a complete run.
+- The backup window uses the same device semaphore and verified transfer as manual copying. Before each transfer it records the planned target and rechecks that the destination is free. Successful copies are recorded individually. A different device connection identity or archive folder starts a different profile.
 
 - BatchWindow.xaml.cs prepares and reviews the selection before requesting the shared device semaphore. BatchPlan.cs assigns stable names for a fixed input set and checks available space. It runs VerifiedCopy.cs one file at a time. An I/O exception or repeated transfer failures halt the queue. The report stays in the window until it is closed.
 

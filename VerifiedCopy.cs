@@ -78,6 +78,18 @@ namespace PhoneGallery
             });
         }
 
+        internal static string HashSource(IContentReader source, MediaItem item, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return ReadSource(source, item, Stream.Null, token, (_, __) => { });
+        }
+
+        internal static string HashExisting(Stream input, long expected, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Digest(Stream.Null, expected, token, _ => { }, sink => input.CopyTo(sink, 128 * 1024));
+        }
+
         internal static void VerifyExisting(IContentReader source, MediaItem item, string root, string targetName,
             CancellationToken token, Action<CopyStage, long> progress)
         {
@@ -99,7 +111,8 @@ namespace PhoneGallery
         }
 
         public static VerifiedCopy Run(IContentReader source, MediaItem item, string root,
-            CancellationToken token, Action<CopyStage, long> progress, string targetName = null)
+            CancellationToken token, Action<CopyStage, long> progress, string targetName = null,
+            Action<VerifiedCopy> onSaved = null)
         {
             token.ThrowIfCancellationRequested();
             string path = CopyDestination.Prepare(root, item, targetName ?? item.Name);
@@ -144,7 +157,9 @@ namespace PhoneGallery
                     guard.Dispose();
                     File.Move(temp, path);
                     ownsTemp = false;
-                    return new VerifiedCopy(path, original, saved, dates);
+                    var result = new VerifiedCopy(path, original, saved, dates);
+                    onSaved?.Invoke(result);
+                    return result;
                 }
             }
             finally
