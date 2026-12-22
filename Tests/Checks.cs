@@ -171,8 +171,16 @@ class Checks
             "The backup window refuses to use the source as the archive");
         RunWindow(() => window.PrepareAsync(target));
         Check(!window.CopyNew.IsEnabled && window.ReconcileArchive.Visibility == System.Windows.Visibility.Visible &&
-            window.Details.Text.Contains("1 файлів") && Directory.GetFiles(target).Length == 1,
+            window.Details.Text.Contains("Файлів для читання — 1") && Directory.GetFiles(target).Length == 1,
             "Selecting an old flat archive shows the reading estimate and requires confirmation");
+        Check(window.QuickSearch.Visibility == System.Windows.Visibility.Visible,
+            "The backup window offers a metadata-only alternative for an unindexed archive");
+        Render(window, "backup-options.png", 850, 580);
+        RunWindow(window.QuickAsync);
+        window.SelectVisible();
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("без перевірки — 1") &&
+            window.Items.Items.Count == 1, "An unverified name and size hit cannot be selected in quick mode");
+        RunWindow(() => window.PrepareAsync(target));
         RunWindow(window.ReconcileAsync);
         Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("Уже в архіві — 1") &&
             File.GetLastWriteTimeUtc(Path.Combine(target, "photo.jpg")) == date,
@@ -183,14 +191,37 @@ class Checks
         Write(input, "Pictures/Other/old.jpg", 7, 8, 9);
         RunWindow(() => main.StartScan(() => new FolderSource(input), "Test source"));
         window = main.CreateBackupWindow(history);
+        string quickTarget = Directory.CreateDirectory(Path.Combine(work, "quick-target")).FullName;
+        Write(quickTarget, "photo.jpg", 1, 2);
+        RunWindow(() => window.PrepareAsync(quickTarget));
+        RunWindow(window.QuickAsync);
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 1") &&
+            window.Items.Items.Count == 3, "Quick results start unchecked and include excluded rows");
+        Render(window, "backup-quick.png", 850, 580);
+        window.SelectVisible();
+        Check(window.CopyNew.IsEnabled && window.Details.Text.Contains("Позначено — 1"),
+            "Only eligible quick rows can be checked");
+        RunWindow(window.CopyAsync);
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 0") &&
+            File.Exists(Path.Combine(quickTarget, "old.jpg")) && Directory.GetFiles(quickTarget).Length == 2,
+            "The quick backup window copies only the selected addition and refreshes the count");
         RunWindow(() => window.PrepareAsync(target));
-        Check(window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 2") &&
-            Directory.GetFiles(target).Length == 1, "The preview finds two additions and performs no transfer");
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 2") &&
+            Directory.GetFiles(target).Length == 1, "The preview finds two additions and leaves both unchecked");
+        window.FindFiles.Text = "photo";
+        window.SelectVisible();
         Write(target, "photo (2).jpg", 11, 12);
         RunWindow(window.CopyAsync);
         Check(window.Details.Text.Contains("план змінився") && Directory.GetFiles(target).Length == 2,
             "A destination conflict after preview requires a fresh confirmation");
         RunWindow(() => window.PrepareAsync(target));
+        window.SelectVisible();
+        RunWindow(window.CopyAsync);
+        Check(File.Exists(Path.Combine(target, "photo (3).jpg")) && !File.Exists(Path.Combine(target, "old.jpg")) &&
+            window.Status.Text.Contains("До копіювання — 1"),
+            "Search and visible selection transfer one chosen addition and leave the other pending");
+        window.FindFiles.Clear();
+        window.SelectVisible();
         RunWindow(window.CopyAsync);
         Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("Уже в архіві — 3") &&
             Directory.GetFiles(target).Length == 4 && File.ReadAllBytes(Path.Combine(target, "photo (3).jpg")).SequenceEqual(new byte[] { 3, 4 }) &&
@@ -207,6 +238,35 @@ class Checks
         RunWindow(() => window.PrepareAsync(target));
         Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 0") &&
             Directory.GetFiles(target).Length == 4, "A fresh window and a rescan load history with zero new copies");
+        window.Close();
+
+        Write(input, "DCIM/Camera/resume.jpg", 21, 22, 23);
+        using (var files = new FolderSource(input))
+        {
+            var scan = Scan(files);
+            var session = new IncrementalBackupSession(files, scan.Albums.SelectMany(album => album.Files), history);
+            var plan = session.Prepare(target, CancellationToken.None);
+            try
+            {
+                session.Copy(plan, plan.Plan.ProposedCopies, CancellationToken.None, (_, __, name, stage) =>
+                {
+                    Write(target, name, 21, 22, 23);
+                    throw new IOException("Simulated interruption after a final file is present.");
+                });
+            }
+            catch (IOException) { }
+        }
+        RunWindow(() => main.StartScan(() => new FolderSource(input), "Test source"));
+        window = main.CreateBackupWindow(history);
+        RunWindow(() => window.PrepareAsync(target));
+        Check(window.RecoverCopies.Visibility == System.Windows.Visibility.Visible && !window.CopyNew.IsEnabled &&
+            window.Details.Text.Contains("Перервана передача — 1"),
+            "The backup window offers a separate confirmation to verify an interrupted copy");
+        RunWindow(window.RecoverAsync);
+        Check(window.RecoverCopies.Visibility == System.Windows.Visibility.Collapsed &&
+            window.Status.Text.Contains("Уже в архіві — 4") && Directory.GetFiles(target).Length == 5 &&
+            File.GetLastWriteTimeUtc(Path.Combine(target, "resume.jpg")) == date,
+            "Confirming recovery in the backup window verifies the file without rewriting it");
         window.Close();
         main.Close();
     }
@@ -484,6 +544,7 @@ class Checks
                 BatchChecks.Run(root, Check);
                 DateChecks.Run(root, Check);
                 BackupIndexChecks.Run(root, Check);
+                IncrementalRecoveryChecks.Run(root, Check);
                 ArchiveReconcilerChecks.Run(root, Check);
             }
             finally { Directory.Delete(root, true); }

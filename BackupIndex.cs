@@ -46,6 +46,7 @@ namespace PhoneGallery
             [DataMember(Name = "review", EmitDefaultValue = false)] public bool Review;
             [DataMember(Name = "baseline", EmitDefaultValue = false)] public EntryData[] Baseline;
             [DataMember(Name = "attempt", EmitDefaultValue = false)] public string Attempt;
+            [DataMember(Name = "attemptMismatchUtc", EmitDefaultValue = false)] public long? AttemptMismatch;
         }
 
         [DataContract]
@@ -168,7 +169,7 @@ namespace PhoneGallery
             if (data.Baseline != null)
             {
                 if (data.Storage != null || data.Path != null || data.Bytes != null ||
-                    data.Modified != null || data.Copy != null || data.Review || data.Attempt != null)
+                    data.Modified != null || data.Copy != null || data.Review || data.Attempt != null || data.AttemptMismatch != null)
                     throw new InvalidDataException("A baseline cannot also be a file record.");
                 RequireEmptyHistory();
                 var baseline = data.Baseline.Select(DecodeRecord).ToArray();
@@ -192,10 +193,25 @@ namespace PhoneGallery
                 throw new InvalidDataException("Expected a file record inside the backup history.");
             var source = new BackupSourceEntry(data.Storage, data.Path, data.Bytes, FromTicks(data.Modified));
             if (data.Copy == null)
-                return new BackupRecord(source, requiresReview: data.Review, attemptName: data.Attempt);
+                return new BackupRecord(source, requiresReview: data.Review, attemptName: data.Attempt,
+                    attemptMismatchUtc: FromTicks(data.AttemptMismatch));
             var copy = new BackupArchiveEntry(data.Copy.Name, data.Copy.Bytes, FromTicks(data.Copy.Modified));
             return new BackupRecord(source, copy, data.Copy.Sha256,
-                new DateTime(data.Copy.Verified, DateTimeKind.Utc), data.Review, data.Attempt);
+                new DateTime(data.Copy.Verified, DateTimeKind.Utc), data.Review, data.Attempt, FromTicks(data.AttemptMismatch));
+        }
+
+        internal void RecordAttemptMismatch(BackupSourceEntry source, string target, DateTime modifiedUtc)
+        {
+            lock (gate)
+            {
+                RequireOpen();
+                var record = new BackupRecord(source, attemptName: target, attemptMismatchUtc: modifiedUtc);
+                if (!records.TryGetValue(SourceKey(record), out var previous) || previous.AttemptName != target ||
+                    previous.AttemptName == null || previous.Source.Bytes != source.Bytes ||
+                    previous.Source.ModifiedUtc != source.ModifiedUtc)
+                    throw new InvalidOperationException("The attempted transfer has changed.");
+                Append(record);
+            }
         }
 
         public BackupHistory ReadHistory()
@@ -316,6 +332,7 @@ namespace PhoneGallery
                 Modified = source.ModifiedUtc?.Ticks,
                 Review = record.RequiresReview,
                 Attempt = record.AttemptName,
+                AttemptMismatch = record.AttemptMismatchUtc?.Ticks,
                 Copy = copy == null ? null : new CopyData
                 {
                     Name = copy.Name, Bytes = copy.Bytes, Modified = copy.ModifiedUtc?.Ticks,
@@ -352,6 +369,9 @@ namespace PhoneGallery
             if (record.AttemptName != null && (record.RequiresReview || record.VerifiedCopy != null ||
                 !(source.Bytes > 0) || source.ModifiedUtc == null))
                 throw new InvalidDataException("The transfer attempt metadata is invalid.");
+            if (record.AttemptMismatchUtc != null &&
+                (record.AttemptName == null || record.AttemptMismatchUtc.Value.Kind != DateTimeKind.Utc))
+                throw new InvalidDataException("The transfer mismatch has no valid attempt metadata.");
             var copy = record.VerifiedCopy;
             if (copy == null)
                 return;

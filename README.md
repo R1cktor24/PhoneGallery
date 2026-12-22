@@ -15,9 +15,12 @@ Browse Android photos and videos on Windows, compare inventories, and copy selec
 ## Copy only new files after a rescan
 
 1. Run a complete scan of the USB device or a local test folder. Click **Резервне копіювання**. Backup uses all media in the completed scan, regardless of search and selection filters.
-2. Click **Вибрати архів** and select a local folder. If it already contains files and has no history for this source, review the estimate and click **Звірити наявний архів**. This may read the entire previous archive from USB. Keep the device and archive unchanged until it finishes.
-3. Review the proposed names and available space. Click **Копіювати лише нові** to start copying new or previously pending entries. Changed, missing, and ambiguous entries are displayed separately. An interrupted attempt keeps its chosen name. If that name now exists without a recorded verification, the next plan marks it for review.
-4. On the next connection, scan again and select the same archive folder. Files with unchanged recorded metadata are skipped without reading their content. Files with incomplete metadata require review.
+2. Click **Вибрати архів** and select a local folder. For an existing flat archive without a full history, choose one of two options.
+   - **Швидко знайти нові** uses the completed scan and folder metadata without opening media streams. It offers files whose names and byte lengths are both absent from the archive. Name conflicts, numbered copies and matching sizes are held back. This can exclude a genuinely new file that has the same size as an unrelated copy. The list may include older files missing from the archive. The search has no date cutoff.
+   - **Звірити наявний архів** compares content using SHA-256. This can read most of the phone over USB and the corresponding files on Windows. Keep both unchanged until completion. Stopping this initial check discards its partial results. To switch from quick results to this option, click **Оновити план** first.
+3. Review the proposed names and available space. Check individual rows or filter the list and click **Позначити видимі**. Click **Копіювати лише нові** to copy just the checked new or pending files. Changed, missing, and ambiguous entries are displayed separately.
+4. On the next connection, scan again and select the same archive folder. Choose quick search again if you have been using it. Quick transfers use the same SHA-256 copy verification and a separate local journal. Unchecked matches remain unverified. A completed full reconciliation takes precedence on future scans. Files with unchanged recorded metadata are skipped without reading their content. Files with incomplete metadata require review.
+5. If a copy was interrupted, choose the same archive. An unused planned name can be retried. When an unconfirmed file of the expected length already exists at that name, click **Звірити перервані копії** to compare it with the source by SHA-256. A match updates the history without rewriting the file. A mismatch remains flagged for review.
 
 ## Copy a selection or the full gallery
 
