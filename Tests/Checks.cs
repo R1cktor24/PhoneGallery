@@ -426,6 +426,7 @@ class Checks
             GalleryChecks.Run(Check);
             DuplicateChecks.Run(Check);
             ComparisonChecks.Run(Check);
+            BackupPlannerChecks.Run(Check);
             var values = PhoneSource.Options();
             try
             {
