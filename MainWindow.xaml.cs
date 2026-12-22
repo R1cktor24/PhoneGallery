@@ -122,6 +122,38 @@ namespace PhoneGallery
             else if (items.Length == 1 && !(items[0].Bytes > 0)) reason = "Файл порожній або розмір невідомий. Повтори сканування.";
             CopyButton.IsEnabled = reason == null;
             CopyButton.ToolTip = reason ?? "Вибрати папку на ПК і перевірити перелік перед копіюванням.";
+            if (BackupButton != null)
+                BackupButton.IsEnabled = CanBackup();
+        }
+
+        private bool CanBackup() => stop == null && !searching && report != null &&
+            !report.Stopped && report.Skipped == 0 && current is IContentReader &&
+            (!(current is PhoneSource phone) || phone.DeviceId == (Devices.SelectedItem as DeviceInfo)?.Id);
+
+        internal IncrementalBackupWindow CreateBackupWindow(string indexDirectory = null)
+        {
+            if (!CanBackup()) return null;
+            var items = report.Albums.SelectMany(album => album.Files).ToArray();
+            if (items.Any(item => string.IsNullOrWhiteSpace(item.StorageId)))
+                throw new CopyException("Не вдалося визначити сховище частини файлів. Повтори сканування.");
+            var session = new IncrementalBackupSession(current, items, indexDirectory);
+            return new IncrementalBackupWindow(session, io, sourceName);
+        }
+
+        private void BackupClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var window = CreateBackupWindow();
+                if (window == null) return;
+                window.Owner = this;
+                window.ShowDialog();
+            }
+            catch (Exception ex) when (ex is CopyException || ex is ArgumentException || ex is System.IO.IOException)
+            {
+                MessageBox.Show(this, ex is CopyException ? ex.Message : "Не вдалося підготувати джерело. Повтори сканування.",
+                    "Резервне копіювання", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         void SelectGallery(object sender, RoutedEventArgs e)

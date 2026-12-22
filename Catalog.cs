@@ -32,7 +32,7 @@ namespace PhoneGallery
 
     internal sealed class Entry
     {
-        public string Id, Name;
+        public string Id, Name, PersistentId;
         public bool Container, Hidden;
         public MediaKind Hint;
         public long? Bytes;
@@ -54,6 +54,7 @@ namespace PhoneGallery
     internal sealed class MediaItem
     {
         internal string Id;
+        internal string StorageId;
         internal MediaKind Kind;
         public string Name { get; set; }
         public string Folder { get; set; }
@@ -157,11 +158,12 @@ namespace PhoneGallery
         {
             // MediaStore paths omit the WPD storage name.
             bool local = source is FolderSource;
-            var pending = new Stack<(string id, string path, string relative, string leaf)>();
+            var pending = new Stack<(string id, string path, string relative, string leaf, string storage)>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
+            var storages = new HashSet<string>(StringComparer.Ordinal);
             string start = local ? new DirectoryInfo(source.Root).Name : "";
             string rootPath = start.Equals("DCIM", StringComparison.OrdinalIgnoreCase) ? start + "/" : "";
-            pending.Push((source.Root, "", rootPath, start));
+            pending.Push((source.Root, "", rootPath, start, local ? "folder" : null));
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int consecutiveFailures = 0, selected = 0;
             try
@@ -209,7 +211,8 @@ namespace PhoneGallery
                                 var kind = Formats.Identify(e.Name, e.Hint);
                                 if (kind != MediaKind.Other)
                                     album.Add(new MediaItem { Id = e.Id, Name = e.Name, Kind = kind,
-                                        Folder = label, RelativeFolder = folder.relative, Bytes = e.Bytes, Dates = e.Dates });
+                                        Folder = label, RelativeFolder = folder.relative, StorageId = folder.storage,
+                                        Bytes = e.Bytes, Dates = e.Dates });
                             }
                             if (clock.ElapsedMilliseconds >= 180)
                             {
@@ -226,7 +229,15 @@ namespace PhoneGallery
                         foreach (var child in children)
                         {
                             string relative = !local && root ? "" : folder.relative + child.Name + "/";
-                            pending.Push((child.Id, folder.path + child.Name + "/", relative, child.Name));
+                            string storage = folder.storage;
+                            if (!local && root)
+                            {
+                                storage = string.IsNullOrWhiteSpace(child.PersistentId)
+                                    ? "name:" + child.Name : "wpd:" + child.PersistentId;
+                                if (!storages.Add(storage) && source is PhoneSource)
+                                    Warn("Не вдалося розрізнити два сховища телефона.");
+                            }
+                            pending.Push((child.Id, folder.path + child.Name + "/", relative, child.Name, storage));
                         }
                     }
                     catch (Exception ex) when (Recoverable(ex))

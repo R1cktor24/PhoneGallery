@@ -145,6 +145,72 @@ class Checks
         if (error != null) throw error;
     }
 
+    static void CheckIncrementalBackupWindow(string root)
+    {
+        string work = Directory.CreateDirectory(Path.Combine(root, "backup-window")).FullName;
+        string input = Directory.CreateDirectory(Path.Combine(work, "source")).FullName;
+        string target = Directory.CreateDirectory(Path.Combine(work, "archive")).FullName;
+        string history = Path.Combine(work, "index");
+        var date = new DateTime(2020, 6, 14, 12, 0, 0, DateTimeKind.Utc);
+        void Write(string folder, string name, params byte[] bytes)
+        {
+            string path = Path.Combine(folder, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, bytes);
+            File.SetLastWriteTimeUtc(path, date);
+        }
+
+        Write(input, "DCIM/Camera/photo.jpg", 1, 2);
+        Write(target, "photo.jpg", 1, 2);
+        var main = new MainWindow();
+        RunWindow(() => main.StartScan(() => new FolderSource(input), "Test source"));
+        Check(main.BackupButton.IsEnabled, "A full local scan enables the normal backup window entry point");
+        var window = main.CreateBackupWindow(history);
+        RunWindow(() => window.PrepareAsync(input));
+        Check(!window.CopyNew.IsEnabled && window.Details.Text.Contains("за межами"),
+            "The backup window refuses to use the source as the archive");
+        RunWindow(() => window.PrepareAsync(target));
+        Check(!window.CopyNew.IsEnabled && window.ReconcileArchive.Visibility == System.Windows.Visibility.Visible &&
+            window.Details.Text.Contains("1 файлів") && Directory.GetFiles(target).Length == 1,
+            "Selecting an old flat archive shows the reading estimate and requires confirmation");
+        RunWindow(window.ReconcileAsync);
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("Уже в архіві — 1") &&
+            File.GetLastWriteTimeUtc(Path.Combine(target, "photo.jpg")) == date,
+            "The window reconciles an existing archive without changing its prior file");
+        window.Close();
+
+        Write(input, "Download/photo.jpg", 3, 4);
+        Write(input, "Pictures/Other/old.jpg", 7, 8, 9);
+        RunWindow(() => main.StartScan(() => new FolderSource(input), "Test source"));
+        window = main.CreateBackupWindow(history);
+        RunWindow(() => window.PrepareAsync(target));
+        Check(window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 2") &&
+            Directory.GetFiles(target).Length == 1, "The preview finds two additions and performs no transfer");
+        Write(target, "photo (2).jpg", 11, 12);
+        RunWindow(window.CopyAsync);
+        Check(window.Details.Text.Contains("план змінився") && Directory.GetFiles(target).Length == 2,
+            "A destination conflict after preview requires a fresh confirmation");
+        RunWindow(() => window.PrepareAsync(target));
+        RunWindow(window.CopyAsync);
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("Уже в архіві — 3") &&
+            Directory.GetFiles(target).Length == 4 && File.ReadAllBytes(Path.Combine(target, "photo (3).jpg")).SequenceEqual(new byte[] { 3, 4 }) &&
+            File.ReadAllBytes(Path.Combine(target, "old.jpg")).SequenceEqual(new byte[] { 7, 8, 9 }) &&
+            File.ReadAllBytes(Path.Combine(target, "photo (2).jpg")).SequenceEqual(new byte[] { 11, 12 }) &&
+            File.ReadAllBytes(Path.Combine(target, "photo.jpg")).SequenceEqual(new byte[] { 1, 2 }),
+            "The confirmed plan writes only additions and keeps both occupied names intact");
+        window.Close();
+        main.Close();
+
+        main = new MainWindow();
+        RunWindow(() => main.StartScan(() => new FolderSource(input), "Test source"));
+        window = main.CreateBackupWindow(history);
+        RunWindow(() => window.PrepareAsync(target));
+        Check(!window.CopyNew.IsEnabled && window.Status.Text.Contains("До копіювання — 0") &&
+            Directory.GetFiles(target).Length == 4, "A fresh window and a rescan load history with zero new copies");
+        window.Close();
+        main.Close();
+    }
+
     static void CheckBatchWindow(string root)
     {
         string input = Directory.CreateDirectory(Path.Combine(root,"phone")).FullName;
@@ -413,9 +479,12 @@ class Checks
                 if (args.Contains("--ui")) CheckDuplicateDialog(root);
                 if (args.Contains("--ui")) CheckCopyDialog(root);
                 if (args.Contains("--ui")) CheckBatchWindow(root);
+                if (args.Contains("--ui")) CheckIncrementalBackupWindow(root);
                 CopyChecks.Run(root, Check);
                 BatchChecks.Run(root, Check);
                 DateChecks.Run(root, Check);
+                BackupIndexChecks.Run(root, Check);
+                ArchiveReconcilerChecks.Run(root, Check);
             }
             finally { Directory.Delete(root, true); }
             var sample = Scan(new Sample());

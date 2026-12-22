@@ -61,12 +61,23 @@ namespace PhoneGallery
     {
         public BackupSourceEntry Source { get; }
         public BackupArchiveEntry VerifiedCopy { get; }
+        public string VerifiedSha256 { get; }
+        public DateTime? VerifiedUtc { get; }
+        public bool RequiresReview { get; }
+        public string AttemptName { get; }
+        internal string ReservedName => VerifiedCopy?.Name ?? AttemptName;
 
         // A missing verified copy means the source was previously seen but still needs a backup.
-        public BackupRecord(BackupSourceEntry source, BackupArchiveEntry verifiedCopy = null)
+        public BackupRecord(BackupSourceEntry source, BackupArchiveEntry verifiedCopy = null,
+            string verifiedSha256 = null, DateTime? verifiedUtc = null, bool requiresReview = false,
+            string attemptName = null)
         {
             Source = source ?? throw new ArgumentNullException(nameof(source));
             VerifiedCopy = verifiedCopy;
+            VerifiedSha256 = verifiedSha256;
+            VerifiedUtc = verifiedUtc;
+            RequiresReview = requiresReview;
+            AttemptName = attemptName;
         }
     }
 
@@ -75,12 +86,15 @@ namespace PhoneGallery
         public string SourceProfileId { get; }
         public string ArchiveProfileId { get; }
         public IReadOnlyList<BackupRecord> Records { get; }
+        public bool BaselineReconciled { get; }
 
-        public BackupHistory(string sourceProfileId, string archiveProfileId, IEnumerable<BackupRecord> records)
+        public BackupHistory(string sourceProfileId, string archiveProfileId, IEnumerable<BackupRecord> records,
+            bool baselineReconciled = false)
         {
             SourceProfileId = sourceProfileId;
             ArchiveProfileId = archiveProfileId;
             Records = Array.AsReadOnly(records.ToArray());
+            BaselineReconciled = baselineReconciled;
         }
     }
 
@@ -130,7 +144,8 @@ namespace PhoneGallery
             bool matchingProfile = history != null && history.SourceProfileId == sourceProfileId &&
                 history.ArchiveProfileId == archiveProfileId;
             var records = matchingProfile ? history.Records : Array.Empty<BackupRecord>();
-            bool reconcile = records.Count == 0 && archiveByName.Count > 0;
+            bool reconcile = records.Count == 0 && archiveByName.Count > 0 &&
+                !(matchingProfile && history.BaselineReconciled);
             if (reconcile || !sourceScanComplete || !archiveScanComplete)
             {
                 return new IncrementalBackupPlan(reconcile, sourceByPath.SelectMany(group => group)
@@ -138,8 +153,8 @@ namespace PhoneGallery
             }
 
             var previousByPath = records.ToLookup(record => SourceKey(record.Source));
-            var previousByTarget = records.Where(record => record.VerifiedCopy != null)
-                .ToLookup(record => record.VerifiedCopy.Name, ArchiveNames);
+            var previousByTarget = records.Where(record => record.ReservedName != null)
+                .ToLookup(record => record.ReservedName, ArchiveNames);
             var missingSourceSizes = new HashSet<(string Storage, long Bytes)>(records
                 .Where(record => record.Source.Bytes > 0 && !sourceByPath.Contains(SourceKey(record.Source)))
                 .Select(record => (record.Source.StorageId, record.Source.Bytes.Value)));
@@ -163,6 +178,11 @@ namespace PhoneGallery
                     }
 
                     var record = previous.SingleOrDefault();
+                    if (record?.RequiresReview == true)
+                    {
+                        entries.Add(new BackupPlanEntry(entry, BackupStatus.NeedsReview));
+                        continue;
+                    }
                     if (record?.VerifiedCopy != null)
                     {
                         string target = record.VerifiedCopy.Name;
@@ -170,6 +190,17 @@ namespace PhoneGallery
                         var status = previousByTarget[target].Count() > 1 || copies.Length > 1 || !IsValidMediaName(target)
                             ? BackupStatus.NeedsReview
                             : CompareVerified(entry, record, copies.SingleOrDefault());
+                        entries.Add(new BackupPlanEntry(entry, status, target));
+                        continue;
+                    }
+
+                    if (record?.AttemptName != null)
+                    {
+                        string target = record.AttemptName;
+                        var status = archiveByName.Contains(target) || previousByTarget[target].Count() > 1 ||
+                            !IsValidMediaName(target) || entry.Bytes != record.Source.Bytes ||
+                            entry.ModifiedUtc != record.Source.ModifiedUtc
+                            ? BackupStatus.NeedsReview : BackupStatus.Pending;
                         entries.Add(new BackupPlanEntry(entry, status, target));
                         continue;
                     }
