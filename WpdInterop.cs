@@ -13,6 +13,18 @@ namespace PhoneGallery.Wpd
         public Key(string format, uint id) { Format = new Guid(format); Id = id; }
     }
 
+    // One PROPVARIANT needs 24 bytes on x64, including its largest union member.
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    internal struct PropertyValue
+    {
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public double Date;
+        [FieldOffset(8)] public long FileTime;
+
+        [DllImport("ole32.dll")]
+        internal static extern int PropVariantClear(ref PropertyValue value);
+    }
+
     [ComImport, Guid("a1567595-4c2f-4574-a6fa-ecef917b9a40"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IManager
     {
@@ -74,7 +86,9 @@ namespace PhoneGallery.Wpd
     [ComImport, Guid("6848f6f2-3155-4f86-b6f5-263eeeab3143"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IValues
     {
-        void UnusedCount(); void UnusedAt(); void UnusedSet(); void UnusedGet();
+        void UnusedCount(); void UnusedAt();
+        void SetValue(ref Key key, ref PropertyValue value);
+        [PreserveSig] int GetValue(ref Key key, out PropertyValue value);
         void SetString(ref Key key, [MarshalAs(UnmanagedType.LPWStr)] string value);
         [PreserveSig] int GetString(ref Key key, [MarshalAs(UnmanagedType.LPWStr)] out string value);
         void SetUInt(ref Key key, uint value);

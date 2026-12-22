@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -52,26 +53,187 @@ class Checks
         using (var stream = File.Create(path)) stream.SetLength(size);
     }
 
-    static void Render(System.Windows.Window window, string output)
+    static void Render(System.Windows.Window window, string output, int width = 1010, int height = 650)
     {
         var grid=(System.Windows.Controls.Grid)window.Content;
-        var size=new System.Windows.Size(1010,650);
+        var size=new System.Windows.Size(width,height);
         grid.Measure(size);
         grid.Arrange(new System.Windows.Rect(size));
         grid.UpdateLayout();
         grid.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(()=>{}));
         grid.UpdateLayout();
-        var image=new RenderTargetBitmap(1010,650,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        var image=new RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
         var visual=new System.Windows.Media.DrawingVisual();
         using(var dc=visual.RenderOpen())
         {
             dc.DrawRectangle(window.Background,null,new System.Windows.Rect(size));
-            dc.DrawRectangle(new System.Windows.Media.VisualBrush(grid),null,new System.Windows.Rect(24,18,962,614));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(grid),null,new System.Windows.Rect(24,18,width-48,height-36));
         }
         image.Render(visual);
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(image));
         using(var file=File.Create(output)) png.Save(file);
+    }
+
+    static void CheckCopyDialog(string root)
+    {
+        var source = new FolderSource(root);
+        var item = Scan(source).Items.Single(i => i.Name == "photo1.jpg");
+        var folder = Directory.CreateDirectory(Path.Combine(root, "preview")).FullName;
+        var gate = new SemaphoreSlim(1,1);
+        var dialog = new CopyWindow(item, source, gate);
+        void Run(bool cancel = false)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            dialog.Dispatcher.BeginInvoke(new Action(async () => {
+                try
+                {
+                    var task = dialog.RunAsync();
+                    if (cancel)
+                        dialog.Transfer.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    await task;
+                }
+                finally { frame.Continue = false; }
+            }));
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+        Check(!dialog.Transfer.IsEnabled && dialog.Browse.IsEnabled, "Choose a destination before copying");
+        dialog.SelectFolder(folder);
+        Check(dialog.Transfer.IsEnabled && dialog.Destination.Text == Path.Combine(folder,"photo1.jpg"),
+            "Preview the file directly in the chosen folder before confirmation");
+        gate.Wait();
+        Run(true);
+        Check(gate.CurrentCount == 0 && dialog.Status.Text.Contains("зупинено") && dialog.Transfer.IsEnabled &&
+            !Directory.EnumerateFileSystemEntries(folder).Any(), "Cancel while the preview owns the device without releasing its lock");
+        gate.Release();
+        Run();
+        Check(gate.CurrentCount == 1 && dialog.Status.Text.Contains("перевірено") &&
+            dialog.OriginalHash.Text.Length == 64 && dialog.OriginalHash.Text == dialog.SavedHash.Text &&
+            !dialog.Transfer.IsEnabled && File.Exists(Path.Combine(folder, "photo1.jpg")) &&
+            !Directory.EnumerateDirectories(folder).Any(),
+            "Copy after cancellation and report both hashes in the window");
+        Render(dialog, "verified.png", 674, 486);
+        dialog.Close();
+        dialog = new CopyWindow(item, source, gate);
+        dialog.SelectFolder(folder);
+        Run();
+        Check(dialog.Note.Text.Contains("зайняте") && dialog.Browse.IsEnabled && dialog.Done.IsEnabled &&
+            dialog.Hashes.Visibility == System.Windows.Visibility.Collapsed && gate.CurrentCount == 1,
+            "The dialog reports conflicts and allows another destination");
+        dialog.Close();
+        gate.Dispose();
+        source.Dispose();
+    }
+
+    static void Press(System.Windows.Controls.Button button)
+    {
+        if (!button.IsEnabled) throw new Exception("Unavailable button " + button.Name);
+        button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+    }
+
+    static void RunWindow(Func<Task> action)
+    {
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        Exception error = null;
+        dispatcher.BeginInvoke(new Action(async () => {
+            try { await action(); }
+            catch (Exception ex) { error = ex; }
+            finally { frame.Continue = false; }
+        }));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        if (error != null) throw error;
+    }
+
+    static void CheckBatchWindow(string root)
+    {
+        string input = Directory.CreateDirectory(Path.Combine(root,"phone")).FullName;
+        string output = Directory.CreateDirectory(Path.Combine(root,"flat")).FullName;
+        Create(input, "DCIM/Camera/photo.jpg", 2401);
+        Create(input, "Download/photo.jpg", 1234);
+        Create(input, "Pictures/Other/video.mp4", 3200);
+        File.SetCreationTimeUtc(Path.Combine(input,"Download/photo.jpg"),new DateTime(2021,5,15,12,30,0,DateTimeKind.Utc));
+        File.SetCreationTimeUtc(Path.Combine(input,"DCIM/Camera/photo.jpg"),new DateTime(2024,12,30,16,30,0,DateTimeKind.Utc));
+        File.SetCreationTimeUtc(Path.Combine(input,"Pictures/Other/video.mp4"),new DateTime(2025,2,1,11,45,0,DateTimeKind.Utc));
+        var main = new MainWindow();
+        RunWindow(() => main.StartScan(() => new FolderSource(input), "Android"));
+        Check(main.Files.Items.Count == 2, "The default gallery can leave a non-default album unchecked");
+        main.Search.Text = "Camera";
+        Press(main.MarkVisible);
+        main.Search.Text = "Download";
+        Press(main.MarkVisible);
+        Check(main.CopySelection().Length == 2 && main.Files.Items.Count == 1, "Accumulate marks across search results");
+        main.Search.Clear();
+        main.Filter.SelectedIndex = 4;
+        Check(main.Files.Items.Count == 2, "Review marked files across folders");
+        Press(main.ClearMarks);
+        Check(!main.CopyButton.IsEnabled && main.CopySelection().Length == 0, "Clear every mark and the single-row fallback");
+        main.Filter.SelectedIndex = 1;
+        main.Search.Text = "unmatched";
+        Press(main.AllGallery);
+        var chosen = main.CopySelection();
+        Check(chosen.Length == 3 && chosen.All(f => f.Marked) && main.Files.Items.Count == 3 &&
+            main.Search.Text == "" && main.Filter.SelectedIndex == 0 && main.Total.Text == "3" &&
+            chosen.Count(i=>i.Kind==MediaKind.Video)==1 && main.CopyButton.IsEnabled,
+            "One gallery button includes every scanned album and clears filters without starting I/O");
+        Check(main.Files.Items.Cast<MediaItem>().Select(m => m.GalleryUtc.Value.Year).SequenceEqual(new[] { 2025,2024,2021 }),
+            "The gallery sorts real dates newest first across folders and calendar years");
+        Render(main,"selection.png");
+        Press(main.ClearMarks);
+        main.Close();
+        using (var files = new FolderSource(input))
+        using (var gate = new SemaphoreSlim(1,1))
+        {
+            var dialog = new BatchWindow(chosen, files, gate, true);
+            Check(!dialog.Transfer.IsEnabled && dialog.Warning.Visibility == System.Windows.Visibility.Visible,
+                "A partial scan warns the user before the gallery transfer");
+            RunWindow(() => dialog.PrepareAsync(output));
+            Check(dialog.Transfer.IsEnabled && dialog.List.Items.Count == 3 && !Directory.EnumerateFileSystemEntries(output).Any() &&
+                dialog.List.Items.Cast<BatchRow>().Any(r => r.Target == "photo (2).jpg"),
+                "Preview counts, space and unique flat names without copying data");
+            Check(dialog.List.Items.Cast<BatchRow>().Select(r => r.Target).SequenceEqual(
+                new[] { "video.mp4", "photo.jpg", "photo (2).jpg" }),
+                "The copy queue keeps stable destination names in descending date order");
+            Render(dialog,"batch.png",914,623);
+            RunWindow(dialog.RunAsync);
+            Check(Directory.GetFiles(output).Length==3 && !Directory.EnumerateDirectories(output).Any() &&
+                dialog.List.Items.Cast<BatchRow>().All(row => row.Verified) && gate.CurrentCount == 1 &&
+                dialog.Transfer.Visibility == System.Windows.Visibility.Collapsed,
+                "Run the reviewed batch, verify all files and release the device");
+            Check(dialog.Note.Text.Contains("датою створення") &&
+                dialog.List.Items.Cast<BatchRow>().All(row => File.GetCreationTimeUtc(Path.Combine(output,row.Target)) == row.Item.GalleryUtc),
+                "Each final batch file has its own date and the report explains Explorer sorting");
+            Render(dialog,"completed.png",914,623);
+            dialog.Close();
+            var retry = new BatchWindow(chosen,files,gate,false);
+            RunWindow(() => retry.PrepareAsync(output));
+            RunWindow(retry.RunAsync);
+            Check(retry.List.Items.Cast<BatchRow>().All(r => r.State == BatchState.Matched) &&
+                Directory.GetFiles(output).Length==3, "The batch window verifies existing files on a retry");
+            retry.Close();
+            using (var file = File.OpenWrite(Path.Combine(output,"photo.jpg"))) file.WriteByte(77);
+            var conflict = new BatchWindow(chosen,files,gate,false);
+            RunWindow(() => conflict.PrepareAsync(output));
+            RunWindow(conflict.RunAsync);
+            conflict.Problems.IsChecked = true;
+            conflict.Problems.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(conflict.Problems.Visibility == System.Windows.Visibility.Visible && conflict.List.Items.Count == 1 &&
+                ((BatchRow)conflict.List.Items[0]).Result.Contains("SHA-256") && File.ReadAllBytes(Path.Combine(output,"photo.jpg"))[0] == 77,
+                "The problems filter isolates an existing file with a different digest and leaves it untouched");
+            conflict.Close();
+            var undated = chosen.Single(i => i.Kind == MediaKind.Video);
+            undated.Dates = default;
+            var warnings = new BatchWindow(chosen,files,gate,false);
+            RunWindow(() => warnings.PrepareAsync(Directory.CreateDirectory(Path.Combine(root,"no-date")).FullName));
+            RunWindow(warnings.RunAsync);
+            warnings.Problems.IsChecked = true;
+            warnings.Problems.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(warnings.Problems.Visibility == System.Windows.Visibility.Visible && warnings.List.Items.Count == 1 &&
+                ((BatchRow)warnings.List.Items[0]).DateWarning && ((BatchRow)warnings.List.Items[0]).Verified &&
+                warnings.Note.Text.Contains("Перевір дати"),
+                "An undated file remains verified but appears in the date warning report");
+            warnings.Close();
+        }
     }
 
     static void CheckDuplicateDialog(string root)
@@ -100,7 +262,7 @@ class Checks
         }
     }
 
-    static void VerifyEmulatorExport()
+    static void VerifyEmulatorExport(string root)
     {
         var nested = Scan(new FolderSource(Path.GetFullPath("qa-03")));
         var report = Comparison.Read(nested.Reports.Single().Id, nested);
@@ -108,6 +270,18 @@ class Checks
             nested.Albums.Where(a=>a.InDcim).Sum(a=>a.Count)==4 && report.FullAccess &&
             report.Matched==8 && report.Differences.Count==0,
             "The updated Android export matches nested DCIM, WhatsApp, Background Eraser and cache filters on Windows");
+        using (var source = new FolderSource(Path.GetFullPath("qa-03")))
+        {
+            string destination = Directory.CreateDirectory(Path.Combine(root, "qa-copies")).FullName;
+            foreach (var kind in new[] { MediaKind.Image, MediaKind.Video })
+            {
+                var item = nested.Items.First(i => i.Kind == kind);
+                var copy = VerifiedCopy.Run(source, item, destination, CancellationToken.None, (s,n) => { });
+                Check(copy.FilePath == Path.Combine(destination, item.Name) && !Directory.EnumerateDirectories(destination).Any() &&
+                    File.ReadAllBytes(item.Id).SequenceEqual(File.ReadAllBytes(copy.FilePath)),
+                    "Verify one emulator fixture byte for byte: " + kind);
+            }
+        }
         var data = Scan(new FolderSource(Path.GetFullPath("qa-storage")));
         Check(data.Items.Count==4 && data.Albums.Count==5 && data.Reports.Count>=1,
             "Emulator folder inventory and export detection");
@@ -188,10 +362,16 @@ class Checks
                     window.Search.Text="pictureS";
                     Check(window.Files.Items.Count==1,"Search by folder");
                     window.Search.Clear();
+                    Check(!window.CopyButton.IsEnabled, "Copy is disabled until a file is selected");
+                    window.Files.SelectedIndex = 0;
+                    Check(window.CopyButton.IsEnabled && window.Files.SelectionMode == System.Windows.Controls.DataGridSelectionMode.Single,
+                        "A single selected media row enables copying");
                     Render(window,"exercise.png");
                     var picture = new FolderSource(root).Preview(Path.GetFullPath("exercise.png"));
                     Check(picture != null && picture.IsFrozen && picture.PixelWidth==480, "Preview decoded off the original stream");
                     window.Display(Scan(new Sample()));
+                    window.Files.SelectedItem = window.Files.Items.Cast<MediaItem>().First(i => !i.Bytes.HasValue);
+                    Check(!window.CopyButton.IsEnabled, "Unknown sizes cannot start copying");
                     Check(window.Issues.Visibility==System.Windows.Visibility.Visible && window.TotalSize.Text.StartsWith("≥"),"Warnings in UI");
                     window.Close();
                     var picker = new AlbumWindow(report);
@@ -227,10 +407,15 @@ class Checks
                     compare.TargetTotal.Clear(); compare.TargetVideos.Clear();
                     Check(compare.ValidTargets && compare.Delta.Text.Contains("локальних"), "A manual target can be cleared");
                     compare.Close();
-                    if (args.Contains("--qa")) VerifyEmulatorExport();
                 }
                 Check(File.Exists(Path.Combine(root,"Download/document.pdf")) && Directory.GetFiles(root,"*",SearchOption.AllDirectories).Length==5,"Input files retained");
+                if (args.Contains("--ui") && args.Contains("--qa")) VerifyEmulatorExport(root);
                 if (args.Contains("--ui")) CheckDuplicateDialog(root);
+                if (args.Contains("--ui")) CheckCopyDialog(root);
+                if (args.Contains("--ui")) CheckBatchWindow(root);
+                CopyChecks.Run(root, Check);
+                BatchChecks.Run(root, Check);
+                DateChecks.Run(root, Check);
             }
             finally { Directory.Delete(root, true); }
             var sample = Scan(new Sample());

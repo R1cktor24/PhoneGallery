@@ -36,6 +36,7 @@ namespace PhoneGallery
         public bool Container, Hidden;
         public MediaKind Hint;
         public long? Bytes;
+        public MediaDates Dates;
     }
 
     internal interface ISource : IDisposable
@@ -43,6 +44,11 @@ namespace PhoneGallery
         string Root { get; }
         IEnumerable<Entry> Children(string id, Action<string> warn, CancellationToken token);
         BitmapSource Preview(string id);
+    }
+
+    internal interface IContentReader
+    {
+        long ReadContent(MediaItem item, Stream sink, CancellationToken token);
     }
 
     internal sealed class MediaItem
@@ -53,6 +59,10 @@ namespace PhoneGallery
         public string Folder { get; set; }
         public string RelativeFolder { get; set; }
         public long? Bytes { get; set; }
+        internal MediaDates Dates;
+        public DateTime? GalleryUtc => Dates.GalleryUtc;
+        public string DateLabel => MediaDates.Display(GalleryUtc);
+        public bool Marked { get; set; }
         public string Type => Kind == MediaKind.Image ? "Фото" : "Відео";
         public string Size => Bytes.HasValue ? Catalog.Format(Bytes.Value) : "Невідомо";
     }
@@ -199,7 +209,7 @@ namespace PhoneGallery
                                 var kind = Formats.Identify(e.Name, e.Hint);
                                 if (kind != MediaKind.Other)
                                     album.Add(new MediaItem { Id = e.Id, Name = e.Name, Kind = kind,
-                                        Folder = label, RelativeFolder = folder.relative, Bytes = e.Bytes });
+                                        Folder = label, RelativeFolder = folder.relative, Bytes = e.Bytes, Dates = e.Dates });
                             }
                             if (clock.ElapsedMilliseconds >= 180)
                             {
@@ -250,7 +260,8 @@ namespace PhoneGallery
                     }
                     entry = new Entry { Id = info.FullName, Name = info.Name,
                         Hidden = (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0,
-                        Container = info is DirectoryInfo, Bytes = (info as FileInfo)?.Length };
+                        Container = info is DirectoryInfo, Bytes = (info as FileInfo)?.Length,
+                        Dates = new MediaDates(info.CreationTimeUtc, info.LastWriteTimeUtc) };
                 }
                 catch (Exception ex) when (Catalog.Recoverable(ex)) { warn(ex.Message); continue; }
                 yield return entry;
