@@ -88,6 +88,8 @@ $classes = New-Item -ItemType Directory -Force -Path ..\rules-test
 
 ## Architecture and limitations
 
+- The incremental backup planner compares complete source and archive inventories with verified copy records for one source and archive profile. It proposes transfers for new and pending files, and reports changes, missing copies and possible moves. It works entirely from metadata supplied by the caller and reserves destination names without opening media. The Windows interface and persistent history are not connected to this planner yet.
+
 - BatchWindow.xaml.cs prepares and reviews the selection before requesting the shared device semaphore. BatchPlan.cs assigns stable names for a fixed input set and checks available space. It runs VerifiedCopy.cs one file at a time. An I/O exception or repeated transfer failures halt the queue. The report stays in the window until it is closed.
 
 - Android queries local MediaStore image and video collections. The app excludes pending and trashed rows where supported. It has no Internet permission. Documents are written only after the user chooses a destination.
