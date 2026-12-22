@@ -29,4 +29,5 @@ samples/
 PhoneGallery*.json
 *.dpapi
 *.pfx
+.phonegallery-*.part
 Android/build/

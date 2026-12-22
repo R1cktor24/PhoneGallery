@@ -21,6 +21,7 @@ namespace PhoneGallery
         static Key DisplayName = new Key(ObjectFormat, 4), FileName = new Key(ObjectFormat, 12),
             Hidden = new Key(ObjectFormat, 9), SystemFile = new Key(ObjectFormat, 10),
             Size = new Key(ObjectFormat, 11), ContentType = new Key(ObjectFormat, 7),
+            Created = new Key(ObjectFormat, 18), Modified = new Key(ObjectFormat, 19), Authored = new Key(ObjectFormat, 20),
             ClientName = new Key(ClientFormat, 2), Access = new Key(ClientFormat, 9),
             DefaultResource = new Key("E81E79BE-34F0-41BF-B53F-F1A06AE87842", 0),
             Thumb = new Key("C7C407BA-98FA-46B5-9960-23FEC124CFDE", 0);
@@ -30,6 +31,7 @@ namespace PhoneGallery
             Video = new Guid("9261B03C-3D78-4519-85E3-02C5E1F50BB9");
 
         public string Root => "DEVICE";
+        public string DeviceId { get; }
         IDevice device;
         IContent content;
         IProperties properties;
@@ -119,6 +121,7 @@ namespace PhoneGallery
 
         public PhoneSource(string id)
         {
+            DeviceId = id;
             try
             {
                 device = Create<IDevice>("f7c0039a-4762-488a-b4b3-760ef9a1ba9b");
@@ -130,8 +133,25 @@ namespace PhoneGallery
                 keys = Create<IKeys>("de2d022d-2480-43be-97f0-d1fa2cf98f4f");
                 keys.Add(ref FileName); keys.Add(ref DisplayName); keys.Add(ref ContentType); keys.Add(ref Size);
                 keys.Add(ref Hidden); keys.Add(ref SystemFile);
+                keys.Add(ref Created); keys.Add(ref Modified); keys.Add(ref Authored);
             }
             catch { Dispose(); throw; }
+        }
+
+        static DateTime? ReadDate(IValues data, ref Key key)
+        {
+            if (data.GetValue(ref key, out PropertyValue value) < 0) return null;
+            try
+            {
+                // VT_DATE carries a wall clock without a time zone. VT_FILETIME is UTC.
+                if (value.Type == (ushort)VarEnum.VT_DATE && value.Date != 0)
+                    return MediaDates.Valid(DateTime.FromOADate(value.Date).ToUniversalTime());
+                if (value.Type == (ushort)VarEnum.VT_FILETIME && value.FileTime > 0)
+                    return MediaDates.Valid(DateTime.FromFileTimeUtc(value.FileTime));
+                return null;
+            }
+            catch (ArgumentException) { return null; }
+            finally { PropertyValue.PropVariantClear(ref value); }
         }
 
         internal static Entry Parse(string id, IValues data)
@@ -150,6 +170,8 @@ namespace PhoneGallery
             else if (data.GetUInt(ref Size, out uint small) >= 0) entry.Bytes = small;
             if (!typed && !entry.Bytes.HasValue && Formats.Identify(name, entry.Hint) == MediaKind.Other)
                 entry.Container = true; // Some drivers omit the folder type.
+            if (!entry.Container)
+                entry.Dates = new MediaDates(ReadDate(data, ref Created), ReadDate(data, ref Modified), ReadDate(data, ref Authored));
             return entry;
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -91,6 +92,79 @@ namespace PhoneGallery
             FolderButton.IsEnabled = !busy;
             Busy.IsIndeterminate = busy;
             Busy.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
+            UpdateCopyButton();
+        }
+
+        internal MediaItem[] CopySelection()
+        {
+            var marked = report?.Items.Where(m => m.Marked).ToArray() ?? Array.Empty<MediaItem>();
+            if (marked.Length == 0 && Files.SelectedItem is MediaItem single) return new[] { single };
+            return marked;
+        }
+
+        void UpdateCopyButton()
+        {
+            if (CopyButton == null) return;
+            var items = CopySelection();
+            AllGallery.IsEnabled = report?.Albums.Count > 0;
+            MarkVisible.IsEnabled = report != null && Files.Items.Count > 0;
+            ClearMarks.IsEnabled = items.Length > 0;
+            long bytes = items.Sum(m => m.Bytes ?? 0);
+            string prefix = items.Any(m => !m.Bytes.HasValue) ? "≥ " : "";
+            MarkedSummary.Text = items.Length == 0 ? "Вибрано 0" :
+                $"Вибрано {items.Length:N0}  ·  {prefix}{Catalog.Format(bytes)}";
+            MarkedSummary.ToolTip = "Позначки зберігаються під час пошуку. Фільтр «Вибрані» показує позначені файли.";
+            string reason = null;
+            if (stop != null || searching) reason = "Дочекайся завершення пошуку.";
+            else if (items.Length == 0 || !(current is IContentReader)) reason = "Познач потрібні файли або вибери один рядок.";
+            else if (current is PhoneSource phone && phone.DeviceId != (Devices.SelectedItem as DeviceInfo)?.Id)
+                reason = "Підключи телефон і повтори сканування.";
+            else if (items.Length == 1 && !(items[0].Bytes > 0)) reason = "Файл порожній або розмір невідомий. Повтори сканування.";
+            CopyButton.IsEnabled = reason == null;
+            CopyButton.ToolTip = reason ?? "Вибрати папку на ПК і перевірити перелік перед копіюванням.";
+        }
+
+        void SelectGallery(object sender, RoutedEventArgs e)
+        {
+            if (report == null) return;
+            foreach (var album in report.Albums) album.Included = true;
+            report.ApplySelection();
+            foreach (var item in report.Items) item.Marked = true;
+            Search.Clear();
+            Filter.SelectedIndex = 0;
+            Display(report);
+        }
+
+        void SelectVisible(object sender, RoutedEventArgs e)
+        {
+            foreach (MediaItem item in Files.Items) item.Marked = true;
+            Files.Items.Refresh();
+            UpdateCopyButton();
+        }
+
+        void ClearSelection(object sender, RoutedEventArgs e)
+        {
+            foreach (var item in report.Items) item.Marked = false;
+            Files.SelectedIndex = -1;
+            if (Filter.SelectedIndex == 4) Filter.SelectedIndex = 0;
+            Files.Items.Refresh();
+            UpdateCopyButton();
+        }
+
+        void MarkChanged(object sender, RoutedEventArgs e)
+        {
+            if (!report.Items.Any(m => m.Marked)) Files.SelectedIndex = -1;
+            if (Filter.SelectedIndex == 4) ApplyFilter();
+            else UpdateCopyButton();
+        }
+
+        void CopyClick(object sender, RoutedEventArgs e)
+        {
+            if (!CopyButton.IsEnabled || !(current is IContentReader reader)) return;
+            var items = CopySelection();
+            if (items.Length == 1) new CopyWindow(items[0], reader, io) { Owner = this }.ShowDialog();
+            else if (items.Length > 1)
+                new BatchWindow(items, reader, io, report.Stopped || report.Skipped > 0) { Owner = this }.ShowDialog();
         }
 
         void RefreshClick(object sender, RoutedEventArgs e) => RefreshDevices();
@@ -175,6 +249,8 @@ namespace PhoneGallery
         internal void Display(Catalog data)
         {
             report=data;
+            foreach (var album in data.Albums.Where(a => !a.Included))
+                foreach (var item in album.Files) item.Marked = false;
             AlbumButton.IsEnabled=data.Albums.Count>0;
             AlbumButton.Content=$"Папки · {data.Albums.Count(a=>a.Included)} з {data.Albums.Count}";
             CompareButton.IsEnabled=true;
@@ -197,6 +273,14 @@ namespace PhoneGallery
             Status.ToolTip=Status.Text;
             Issues.Visibility=data.Skipped>0 ? Visibility.Visible : Visibility.Collapsed;
             Files.ItemsSource=data.Items;
+            using (Files.Items.DeferRefresh())
+            {
+                Files.Items.SortDescriptions.Clear();
+                Files.Items.SortDescriptions.Add(new SortDescription(nameof(MediaItem.GalleryUtc), ListSortDirection.Descending));
+                Files.Items.SortDescriptions.Add(new SortDescription(nameof(MediaItem.Name), ListSortDirection.Ascending));
+            }
+            foreach (var column in Files.Columns) column.SortDirection = null;
+            DateColumn.SortDirection = ListSortDirection.Descending;
             Files.SelectedIndex=-1;
             ApplyFilter();
         }
@@ -240,12 +324,13 @@ namespace PhoneGallery
             var view=CollectionViewSource.GetDefaultView(report.Items);
             view.Filter=o=>{
                 var m=(MediaItem)o;
-                bool show = type == 3 ? GalleryRules.InDcim(m.RelativeFolder) : type <= 0 || (int)m.Kind == type;
+                bool show = type == 4 ? m.Marked : type == 3 ? GalleryRules.InDcim(m.RelativeFolder) : type <= 0 || (int)m.Kind == type;
                 return show && (query.Length==0 ||
                     m.Name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
                     m.Folder.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0);
             };
             int count=Files.Items.Count;
+            UpdateCopyButton();
             Heading.Text=$"{count:N0} з {report.Items.Count:N0}   ·   {sourceName}";
             Heading.ToolTip=sourceName;
             Empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
@@ -257,6 +342,7 @@ namespace PhoneGallery
 
         async void MediaSelected(object sender, SelectionChangedEventArgs e)
         {
+            UpdateCopyButton();
             int version=++selection;
             Preview.Source=null;
             var item=Files.SelectedItem as MediaItem;

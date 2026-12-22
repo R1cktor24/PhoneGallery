@@ -12,7 +12,7 @@
         <Path Stroke="White" StrokeThickness="1.7" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
           Data="M 0,1 L 20,1 20,19 0,19 Z M 0,15 L 7,8 12,13 15,10 20,15 M 14,6 A 1.4,1.4 0 1 0 17,6 A 1.4,1.4 0 1 0 14,6"/>
       </Border>
-      <TextBlock DockPanel.Dock="Right" Text="Лише читання    ·    v0.3" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+      <TextBlock DockPanel.Dock="Right" Text="Телефон лише для читання    ·    0.4 (тестова 4)" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
       <StackPanel>
         <TextBlock Text="Phone Gallery" FontSize="23" FontWeight="SemiBold"/>
         <TextBlock Text="Локальна галерея Android" Style="{StaticResource Muted}"/>
@@ -49,7 +49,7 @@
     </UniformGrid>
     <DockPanel Grid.Row="3" Margin="0,0,0,10">
       <ComboBox x:Name="Filter" DockPanel.Dock="Right" Width="112" Padding="9,5" VerticalContentAlignment="Center" SelectedIndex="0" SelectionChanged="FilterChanged" AutomationProperties.Name="Тип медіа">
-        <ComboBoxItem Content="Усі файли"/><ComboBoxItem Content="Фото"/><ComboBoxItem Content="Відео"/><ComboBoxItem Content="Увесь DCIM"/>
+        <ComboBoxItem Content="Усі файли"/><ComboBoxItem Content="Фото"/><ComboBoxItem Content="Відео"/><ComboBoxItem Content="Увесь DCIM"/><ComboBoxItem Content="Вибрані"/>
       </ComboBox>
       <Grid DockPanel.Dock="Right" Width="210" Margin="8,0">
         <TextBox x:Name="Search" Padding="9,6" BorderBrush="#CFD9E7" TextChanged="FilterChanged" AutomationProperties.Name="Пошук за назвою чи папкою"/>
@@ -67,9 +67,17 @@
             GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F7" RowHeight="36" SelectionChanged="MediaSelected" EnableRowVirtualization="True"
             VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Auto">
           <DataGrid.Columns>
-            <DataGridTextColumn Header="Назва" Binding="{Binding Name}" Width="1.3*" MinWidth="176" ElementStyle="{StaticResource Cell}"/>
-            <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="78" ElementStyle="{StaticResource Cell}"/>
-            <DataGridTextColumn Header="Розмір" Binding="{Binding Size}" SortMemberPath="Bytes" Width="108" ElementStyle="{StaticResource Cell}"/>
+            <DataGridTemplateColumn Width="38" CanUserResize="False">
+              <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <CheckBox IsChecked="{Binding Marked,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" Click="MarkChanged"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                    ToolTip="Вибрати файл для копіювання"/>
+              </DataTemplate></DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Назва" Binding="{Binding Name}" Width="1.3*" MinWidth="142" ElementStyle="{StaticResource Cell}"/>
+            <DataGridTextColumn x:Name="DateColumn" Header="Дата" Binding="{Binding DateLabel}" SortMemberPath="GalleryUtc" Width="154" ElementStyle="{StaticResource Cell}"/>
+            <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="68" ElementStyle="{StaticResource Cell}"/>
+            <DataGridTextColumn Header="Розмір" Binding="{Binding Size}" SortMemberPath="Bytes" Width="98" ElementStyle="{StaticResource Cell}"/>
             <DataGridTextColumn Header="Папка" Binding="{Binding Folder}" Width="*" MinWidth="95" ElementStyle="{StaticResource Cell}"/>
           </DataGrid.Columns>
         </DataGrid>
@@ -96,6 +104,19 @@
       </Grid>
     </Border>
     <StackPanel Grid.Row="5">
+      <DockPanel Margin="0,10,0,0">
+        <Button x:Name="CopyButton" Content="Копіювати на ПК" Click="CopyClick" DockPanel.Dock="Right"
+            IsEnabled="False" Style="{StaticResource Primary}" ToolTipService.ShowOnDisabled="True" Padding="14,7"
+            ToolTip="Познач потрібні файли або вибери один рядок"/>
+        <Button x:Name="AllGallery" Click="SelectGallery" Content="Вибрати всю галерею" IsEnabled="False"
+            Padding="12,7" Foreground="#1853A6" BorderBrush="#AFC9F4" Background="#EBF3FF"
+            ToolTip="Включити всі доступні папки й позначити всі знайдені фото та відео, скинувши фільтри"/>
+        <Button x:Name="MarkVisible" Click="SelectVisible" Content="Вибрати всі видимі" IsEnabled="False"
+            Padding="10,7" Margin="6,0" ToolTip="Додати до вибору всі результати пошуку, включно з рядками поза екраном"/>
+        <Button x:Name="ClearMarks" Click="ClearSelection" Content="Зняти вибір" IsEnabled="False" Padding="10,7"/>
+        <TextBlock x:Name="MarkedSummary" Text="Вибрано 0" FontWeight="SemiBold" Foreground="#076D61"
+            VerticalAlignment="Center" Margin="12,0,8,0" TextWrapping="Wrap" FontSize="13"/>
+      </DockPanel>
       <ProgressBar x:Name="Busy" Height="3" Margin="0,7,0,5" Foreground="#205BC1" Visibility="Hidden"/>
       <DockPanel>
         <Button x:Name="Repeats" Content="Повтори в папках" IsEnabled="False" DockPanel.Dock="Right" Click="RepeatsClick" Padding="10,4" Margin="8,0,0,0"/>

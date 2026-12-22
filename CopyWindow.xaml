@@ -1,0 +1,64 @@
+<Window x:Class="PhoneGallery.CopyWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Phone Gallery  ·  Копіювання" Width="690" Height="525" MinWidth="580" MinHeight="460"
+    WindowStartupLocation="CenterOwner" Background="#F4F6FA" Foreground="#172742" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="GalleryStyle.xaml"/></ResourceDictionary.MergedDictionaries>
+      <Style x:Key="Hash" TargetType="TextBox">
+        <Setter Property="IsReadOnly" Value="True"/><Setter Property="FontFamily" Value="Consolas"/>
+        <Setter Property="FontSize" Value="13"/><Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#172742"/>
+        <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="-2,2,0,0"/>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Grid Margin="24,18">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel>
+      <TextBlock Text="Копіювання одного файла" FontWeight="SemiBold" FontSize="23"/>
+      <TextBlock Text="Оригінал залишиться на місці. Наявні файли на ПК збережуться без змін." Margin="0,4,0,0" Style="{StaticResource Muted}"/>
+    </StackPanel>
+    <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,16,0,12" Padding="16,12">
+      <StackPanel>
+        <DockPanel>
+          <TextBlock x:Name="FileSize" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="#205BC1" Margin="14,0,0,0"/>
+          <TextBlock x:Name="SourcePath" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <Border Background="#E5EBF3" Height="1" Margin="0,12"/>
+        <DockPanel>
+          <Button x:Name="Browse" Content="Вибрати папку" Click="BrowseClick" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Файл на ПК" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Destination" Text="Спочатку вибери папку призначення." Style="{StaticResource Muted}"
+                Margin="0,3,0,0" TextTrimming="CharacterEllipsis" MaxHeight="54"/>
+          </StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+    <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="16,12">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock x:Name="Percent" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="10,0,0,0"/>
+            <TextBlock x:Name="Status" Text="Перевірка цілісності" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold"/>
+          </DockPanel>
+          <ProgressBar x:Name="Progress" Height="6" Foreground="#205BC1" Background="#EAF0F8" BorderThickness="0" Margin="0,11,0,8" Visibility="Collapsed"/>
+          <TextBlock x:Name="Note" Margin="0,5,0,0" Style="{StaticResource Muted}"
+              Text="1. Запишемо файл частинами й обчислимо SHA-256 джерела.&#10;2. Відкриємо записану копію заново та звіримо розмір і SHA-256.&#10;Лише після збігу файл отримає остаточне ім’я."/>
+          <StackPanel x:Name="Hashes" Visibility="Collapsed">
+            <TextBlock Text="SHA-256 джерела" Style="{StaticResource Muted}" Margin="0,7,0,0"/>
+            <TextBox x:Name="OriginalHash" Style="{StaticResource Hash}" AutomationProperties.Name="SHA-256 джерела"/>
+            <TextBlock Text="SHA-256 збереженої копії" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+            <TextBox x:Name="SavedHash" Style="{StaticResource Hash}" AutomationProperties.Name="SHA-256 копії"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+      <Button x:Name="Done" Content="Закрити" Click="DoneClick" MinWidth="105"/>
+      <Button x:Name="Transfer" Content="Копіювати" Click="TransferClick" Style="{StaticResource Primary}" Margin="8,0,0,0" MinWidth="125" IsEnabled="False"/>
+    </StackPanel>
+  </Grid>
+</Window>

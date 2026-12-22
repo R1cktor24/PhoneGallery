@@ -7,11 +7,6 @@ using System.Threading;
 
 namespace PhoneGallery
 {
-    internal interface IContentReader
-    {
-        long ReadContent(MediaItem item, Stream sink, CancellationToken token);
-    }
-
     internal sealed class DuplicateCheck
     {
         private readonly List<MediaItem[]> candidates;
