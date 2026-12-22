@@ -26,6 +26,29 @@ internal static class BackupPlannerChecks
         CheckReview(check);
         CheckNames(check);
         CheckProfiles(check);
+        CheckQuickDiscovery(check);
+    }
+
+    private static void CheckQuickDiscovery(Action<bool, string> check)
+    {
+        var old = Enumerable.Range(1, 8953).Select(i => Source("DCIM/p" + i + ".jpg", i)).ToArray();
+        var inventory = old.Select(item => Archive(item.Name, item.Bytes)).Concat(new[] {
+            Archive("camera (2).jpg", 11), Archive("NAME.jpg", 12), Archive("link.jpg", null)
+        }).ToArray();
+        var source = old.Concat(new[] {
+            Source("camera.jpg", 10001), Source("name.jpg", 10002), Source("renamed.mp4", 15),
+            Source("unknown.jpg", null), Source("link.jpg", 10003),
+            Source("fresh.jpg", 10004), Source("video.mp4", 10005)
+        }).ToArray();
+        var plan = BackupPlanner.Plan("phone", "archive", source, inventory, History(), true, true, true);
+        check(plan.ProposedCopies.Select(row => row.TargetName).SequenceEqual(new[] { "fresh.jpg", "video.mp4" }),
+            "Quick discovery isolates two additions from 8953 old entries and five uncertain entries");
+        check(plan.Entries.Count(row => row.Status == BackupStatus.UnverifiedMatch) == old.Length &&
+            plan.Entries.Count(row => row.Status == BackupStatus.PossibleMatch) == 4 &&
+            plan.Entries.All(row => row.Status != BackupStatus.UnchangedMetadata),
+            "Quick name, numbered name, link and size hits never certify file content");
+        check(BackupPlanner.Plan("phone", "archive", source, inventory, History(), false, true, true)
+            .ProposedCopies.Count == 0, "Quick mode still requires a complete scan");
     }
 
     private static void CheckRescan(Action<bool, string> check)

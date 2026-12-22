@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace PhoneGallery
 {
@@ -15,6 +16,9 @@ namespace PhoneGallery
         ArchiveMissing,
         ArchiveChanged,
         PossibleMove,
+        RecoverableAttempt,
+        UnverifiedMatch,
+        PossibleMatch,
         NeedsReview
     }
 
@@ -65,12 +69,13 @@ namespace PhoneGallery
         public DateTime? VerifiedUtc { get; }
         public bool RequiresReview { get; }
         public string AttemptName { get; }
+        public DateTime? AttemptMismatchUtc { get; }
         internal string ReservedName => VerifiedCopy?.Name ?? AttemptName;
 
         // A missing verified copy means the source was previously seen but still needs a backup.
         public BackupRecord(BackupSourceEntry source, BackupArchiveEntry verifiedCopy = null,
             string verifiedSha256 = null, DateTime? verifiedUtc = null, bool requiresReview = false,
-            string attemptName = null)
+            string attemptName = null, DateTime? attemptMismatchUtc = null)
         {
             Source = source ?? throw new ArgumentNullException(nameof(source));
             VerifiedCopy = verifiedCopy;
@@ -78,6 +83,7 @@ namespace PhoneGallery
             VerifiedUtc = verifiedUtc;
             RequiresReview = requiresReview;
             AttemptName = attemptName;
+            AttemptMismatchUtc = attemptMismatchUtc;
         }
     }
 
@@ -130,10 +136,24 @@ namespace PhoneGallery
     internal static class BackupPlanner
     {
         private static readonly StringComparer ArchiveNames = StringComparer.OrdinalIgnoreCase;
+        private static readonly Regex NumberedSuffix = new Regex(@" \((?:[2-9]|[1-9][0-9]+)\)$",
+            RegexOptions.CultureInvariant);
+
+        internal static HashSet<string> CandidateNames(IEnumerable<BackupArchiveEntry> entries)
+        {
+            var names = new HashSet<string>(ArchiveNames);
+            foreach (var entry in entries)
+            {
+                names.Add(entry.Name);
+                names.Add(NumberedSuffix.Replace(Path.GetFileNameWithoutExtension(entry.Name), "") +
+                    Path.GetExtension(entry.Name));
+            }
+            return names;
+        }
 
         public static IncrementalBackupPlan Plan(string sourceProfileId, string archiveProfileId,
             IEnumerable<BackupSourceEntry> source, IEnumerable<BackupArchiveEntry> archive,
-            BackupHistory history, bool sourceScanComplete, bool archiveScanComplete)
+            BackupHistory history, bool sourceScanComplete, bool archiveScanComplete, bool quick = false)
         {
             if (string.IsNullOrWhiteSpace(sourceProfileId) || string.IsNullOrWhiteSpace(archiveProfileId))
                 throw new ArgumentException("Source and archive profile identifiers are required.");
@@ -144,7 +164,7 @@ namespace PhoneGallery
             bool matchingProfile = history != null && history.SourceProfileId == sourceProfileId &&
                 history.ArchiveProfileId == archiveProfileId;
             var records = matchingProfile ? history.Records : Array.Empty<BackupRecord>();
-            bool reconcile = records.Count == 0 && archiveByName.Count > 0 &&
+            bool reconcile = !quick && records.Count == 0 && archiveByName.Count > 0 &&
                 !(matchingProfile && history.BaselineReconciled);
             if (reconcile || !sourceScanComplete || !archiveScanComplete)
             {
@@ -152,6 +172,9 @@ namespace PhoneGallery
                     .Select(entry => new BackupPlanEntry(entry, BackupStatus.NeedsReview)).ToArray());
             }
 
+            var inventory = archiveByName.SelectMany(group => group);
+            var sizes = quick ? new HashSet<long?>(inventory.Select(item => item.Bytes)) : null;
+            var names = quick ? CandidateNames(inventory) : null;
             var previousByPath = records.ToLookup(record => SourceKey(record.Source));
             var previousByTarget = records.Where(record => record.ReservedName != null)
                 .ToLookup(record => record.ReservedName, ArchiveNames);
@@ -194,13 +217,35 @@ namespace PhoneGallery
                         continue;
                     }
 
+                    // A size hit can be a renamed copy. Only a content check can resolve it.
+                    if (quick && (record?.AttemptName == null || !archiveByName.Contains(record.AttemptName)) &&
+                        (names.Contains(entry.Name) || sizes.Contains(entry.Bytes)))
+                    {
+                        var matches = archiveByName[entry.Name];
+                        var status = matches.Count() == 1 && matches.Single().Bytes == entry.Bytes
+                            ? BackupStatus.UnverifiedMatch : BackupStatus.PossibleMatch;
+                        entries.Add(new BackupPlanEntry(entry, status));
+                        continue;
+                    }
+
                     if (record?.AttemptName != null)
                     {
                         string target = record.AttemptName;
-                        var status = archiveByName.Contains(target) || previousByTarget[target].Count() > 1 ||
-                            !IsValidMediaName(target) || entry.Bytes != record.Source.Bytes ||
-                            entry.ModifiedUtc != record.Source.ModifiedUtc
-                            ? BackupStatus.NeedsReview : BackupStatus.Pending;
+                        var status = BackupStatus.NeedsReview;
+                        if (previousByTarget[target].Count() == 1 && IsValidMediaName(target) &&
+                            entry.Bytes == record.Source.Bytes && entry.ModifiedUtc == record.Source.ModifiedUtc)
+                        {
+                            var copies = archiveByName[target];
+                            if (!copies.Any())
+                                status = BackupStatus.Pending;
+                            else if (copies.Count() == 1)
+                            {
+                                var copy = copies.Single();
+                                if (copy.Bytes == entry.Bytes && copy.ModifiedUtc?.Kind == DateTimeKind.Utc &&
+                                    copy.ModifiedUtc != record.AttemptMismatchUtc)
+                                    status = BackupStatus.RecoverableAttempt;
+                            }
+                        }
                         entries.Add(new BackupPlanEntry(entry, status, target));
                         continue;
                     }

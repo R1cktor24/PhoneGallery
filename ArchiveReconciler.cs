@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace PhoneGallery
@@ -34,8 +33,6 @@ namespace PhoneGallery
     internal sealed class ArchiveReconciler
     {
         private static readonly StringComparer NameComparer = StringComparer.OrdinalIgnoreCase;
-        private static readonly Regex NumberedSuffix = new Regex(@" \((?:[2-9]|[1-9][0-9]+)\)$",
-            RegexOptions.CultureInvariant);
 
         private readonly string root;
         private readonly string sourceProfile;
@@ -66,9 +63,7 @@ namespace PhoneGallery
                 throw new InvalidDataException("A source storage and path appear more than once.");
             archive = ReadArchive(token);
             archiveBySize = archive.ToLookup(entry => entry.Bytes.Value);
-            candidateNames = new HashSet<string>(archive.Select(entry => entry.Name), NameComparer);
-            candidateNames.UnionWith(archive.Select(entry => NumberedSuffix.Replace(
-                Path.GetFileNameWithoutExtension(entry.Name), "") + Path.GetExtension(entry.Name)));
+            candidateNames = BackupPlanner.CandidateNames(archive);
             var toRead = this.source.Where(item => item.Entry.Bytes > 0 && archiveBySize.Contains(item.Entry.Bytes.Value)).ToArray();
             SourceReads = toRead.Length;
             SourceBytes = toRead.Sum(item => item.Entry.Bytes.Value);

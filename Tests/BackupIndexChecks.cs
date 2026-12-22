@@ -124,8 +124,8 @@ internal static class BackupIndexChecks
             var occupied = BackupPlanner.Plan("attempt", "archive", new[] { waiting },
                 new[] { Archive("waiting (2).jpg") }, history, true, true);
             check(clear.ProposedCopies.Single().TargetName == "waiting (2).jpg" &&
-                occupied.ProposedCopies.Count == 0 && occupied.Entries.Single().Status == BackupStatus.NeedsReview,
-                "A saved attempt resumes at its original name or stops for review if a file already exists");
+                occupied.ProposedCopies.Count == 0 && occupied.Entries.Single().Status == BackupStatus.RecoverableAttempt,
+                "A saved attempt resumes at its original name or offers verification if a candidate exists");
         }
     }
 
